@@ -961,6 +961,41 @@ listCards.addEventListener('click', event => {
     event.stopImmediatePropagation();
   }
 }, true);
+
+let listSwipe = null;
+listCards.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || tileEditing || draggedItem) return;
+  const summary = event.target.closest('.list-card[open] > summary');
+  if (!summary || event.target.closest('button')) return;
+  listSwipe = {id:event.pointerId, x:event.clientX, y:event.clientY, summary,
+    card:summary.closest('.list-card'), moved:false};
+  summary.setPointerCapture(event.pointerId);
+});
+window.addEventListener('pointermove', event => {
+  const swipe = listSwipe;
+  if (!swipe || swipe.id !== event.pointerId) return;
+  const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+  if (Math.hypot(dx,dy) > 10) { swipe.moved = true; cancelItemPress(); }
+  if (swipe.moved) event.preventDefault();
+}, {passive:false});
+function finishListSwipe(event) {
+  const swipe = listSwipe;
+  if (!swipe || swipe.id !== event.pointerId) return;
+  listSwipe = null;
+  if (swipe.summary.hasPointerCapture(event.pointerId))
+    swipe.summary.releasePointerCapture(event.pointerId);
+  if (!swipe.moved) return;
+  suppressTileClickUntil = Date.now() + 400;
+  const dx = Math.abs(event.clientX - swipe.x), dy = event.clientY - swipe.y;
+  if (event.type !== 'pointerup' || tileEditing || dy < 64 || dy < dx * 1.5) return;
+  swipe.card.open = false;
+  openedLists.delete(swipe.card.dataset.list);
+  fitListOverview();
+  window.scrollTo(0,0);
+}
+for (const type of ['pointerup','pointercancel']) window.addEventListener(type, finishListSwipe);
+window.addEventListener('blur', () => { listSwipe = null; });
+
 // Tile editing stays separate from dragging individual entries.
 const finishTilesButton = document.createElement('button');
 finishTilesButton.type = 'button';

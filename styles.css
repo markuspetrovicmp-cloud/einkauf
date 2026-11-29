@@ -523,3 +523,6 @@ body {
 .finish-tiles { font-family:'Permanent Marker',cursive; }
 @keyframes tile-wiggle { from { transform:rotate(-1deg); } to { transform:rotate(1deg); } }
 @media (prefers-reduced-motion:reduce) { .tile-editing #listCards > .list-card { animation:none; outline:2px solid var(--forest); outline-offset:2px; } }
+
+/* Downward swipes on the open heading fold the list; entries keep native scrolling. */
+.list-card[open] > summary { touch-action: none; user-select: none; -webkit-user-select: none; }
