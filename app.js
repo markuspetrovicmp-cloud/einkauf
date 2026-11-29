@@ -964,7 +964,7 @@ listCards.addEventListener('click', event => {
 
 let listSwipe = null;
 listCards.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || tileEditing || draggedItem) return;
+  if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0 || tileEditing || draggedItem) return;
   const summary = event.target.closest('.list-card[open] > summary');
   if (!summary || event.target.closest('button')) return;
   listSwipe = {id:event.pointerId, x:event.clientX, y:event.clientY, summary,
@@ -995,6 +995,56 @@ function finishListSwipe(event) {
 }
 for (const type of ['pointerup','pointercancel']) window.addEventListener(type, finishListSwipe);
 window.addEventListener('blur', () => { listSwipe = null; });
+
+
+let listTouchSwipe = null;
+listCards.addEventListener('touchstart', event => {
+  listTouchSwipe = null;
+  if (event.touches.length !== 1 || tileEditing || draggedItem ||
+      !$('#overlay').hidden || event.target.closest('input,textarea,select,.item-grip')) return;
+  const card = event.target.closest('.list-card[open]');
+  if (!card) return;
+  const onHeading = !!event.target.closest('.list-card[open] > summary');
+  // Decide at gesture start: scrolling back to the top must never fold the list.
+  if (!onHeading && (document.scrollingElement?.scrollTop || window.scrollY || 0) > 2) return;
+  const touch = event.touches[0];
+  listTouchSwipe = {id:touch.identifier, x:touch.clientX, y:touch.clientY, card, down:false};
+}, {passive:true});
+listCards.addEventListener('touchmove', event => {
+  const swipe = listTouchSwipe;
+  if (!swipe) return;
+  if (event.touches.length !== 1 || tileEditing || draggedItem || !$('#overlay').hidden) {
+    listTouchSwipe = null; return;
+  }
+  const touch = [...event.touches].find(t => t.identifier === swipe.id);
+  if (!touch) return;
+  const dx = Math.abs(touch.clientX - swipe.x), dy = touch.clientY - swipe.y;
+  if (!swipe.down && (dy < -10 || (dx > 10 && dx > Math.abs(dy)))) {
+    listTouchSwipe = null; return;
+  }
+  if (dy > 10 && dy > dx * 1.5) swipe.down = true;
+  if (swipe.down) {
+    cancelItemPress();
+    if (event.cancelable) event.preventDefault();
+  }
+}, {passive:false});
+listCards.addEventListener('touchend', event => {
+  const swipe = listTouchSwipe;
+  if (!swipe) return;
+  const touch = [...event.changedTouches].find(t => t.identifier === swipe.id);
+  if (!touch) return;
+  listTouchSwipe = null;
+  if (!swipe.down || tileEditing || draggedItem || !$('#overlay').hidden) return;
+  suppressTileClickUntil = Date.now() + 500;
+  const dx = Math.abs(touch.clientX - swipe.x), dy = touch.clientY - swipe.y;
+  if (dy < 64 || dy < dx * 1.5 || !swipe.card.isConnected) return;
+  swipe.card.open = false;
+  openedLists.delete(swipe.card.dataset.list);
+  fitListOverview();
+  window.scrollTo(0,0);
+}, {passive:true});
+listCards.addEventListener('touchcancel', () => { listTouchSwipe = null; });
+window.addEventListener('blur', () => { listTouchSwipe = null; });
 
 // Tile editing stays separate from dragging individual entries.
 const finishTilesButton = document.createElement('button');
