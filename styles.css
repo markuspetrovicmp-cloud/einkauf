@@ -638,3 +638,10 @@ body {
 .participation-plus { width:44px; height:44px; border-radius:12px; border:1.5px solid var(--forest); background:transparent; color:var(--forest); font-size:26px; }
 .participation-plus[aria-pressed="true"] { background:var(--forest); color:white; }
 .list-type-options:has(input[value="groupbook"]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+
+.groupbook-class { display:flex; align-items:center; gap:12px; border:0; border-radius:12px; padding:10px 0; background:transparent; color:var(--forest); font-family:"Permanent Marker",system-ui,sans-serif; font-size:18px; }
+.groupbook-class span { font-family:system-ui,sans-serif; font-size:20px; }
+.groupbook-integrative { display:flex; align-items:center; gap:12px; padding:15px; border:1px solid var(--line,#d9decc); border-radius:14px; margin:12px 0; font-weight:650; }
+.groupbook-integrative input { flex-shrink:0; width:24px; height:24px; accent-color:var(--forest); }
+.groupbook-integrative-state { color:var(--forest); font-weight:650; padding:8px 0; }
