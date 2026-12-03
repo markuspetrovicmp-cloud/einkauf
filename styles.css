@@ -560,3 +560,9 @@ body {
 .workgroup-choice { display:flex; align-items:center; gap:10px; min-height:60px; padding:12px; border:1px solid var(--line,#d9decc); border-radius:14px; background:transparent; color:inherit; text-align:left; }
 .workgroup-choice strong { flex:1; overflow-wrap:anywhere; font-family:"Permanent Marker",system-ui,sans-serif; font-weight:400; }
 .workgroup-choice > span { font-size:12px; }
+
+.area-tabs { position:sticky; top:var(--header-height); z-index:3; display:flex; gap:6px; height:56px; padding:6px 16px; background:var(--bg); }
+.area-tabs > button { flex:1; border:0; border-radius:14px; background:transparent; color:var(--forest); font-family:"Permanent Marker",system-ui,sans-serif; font-size:17px; }
+.area-tabs > button[aria-selected="true"] { background:var(--forest); color:#fff; }
+.list-card[open] > summary { top:calc(var(--header-height) + 56px); }
+.area-empty { margin:20px 8px; line-height:1.6; text-align:center; font-size:14px; color:var(--forest); }
