@@ -62,6 +62,8 @@ const DISH_STORE = 'Listen. · Gerichte';
 const isDishes = list => list?.store === DISH_STORE;
 const CLASSBOOK_STORE = 'Listen. · Klassenbuch';
 const classbookReady = new Set();
+const classbookOpenWeeks = new Map();
+let classbookViewedWeek = null;
 const isClassbook = list => list?.store === CLASSBOOK_STORE;
 const isShopping = list => !isTodo(list) && !isDishes(list) && !isClassbook(list);
 
@@ -256,6 +258,7 @@ function render(){if(draggedItem || tileDrag)return;ensureClassbookWeeks();let a
  applyTileEditMode();
  host.querySelectorAll('.list-card').forEach(c=>{const v=typed[c.dataset.list];if(v!=null)c.querySelector('.card-add input').value=v;if(focusList&&c.dataset.list===focusList)c.querySelector('.card-add input').focus();});
  host.querySelectorAll('.list-card').forEach(el=>el.addEventListener('toggle',()=>{const id=el.dataset.list;if(el.open){if(!openedLists.has(id)){openedLists.clear();openedLists.add(id);state.activeId=id;save();window.scrollTo(0,0);}}else openedLists.delete(id);fitListOverview();}));
+ host.querySelectorAll('.classbook-week').forEach(el=>el.addEventListener('toggle',()=>{classbookOpenWeeks.set(el.dataset.week,el.open);}));
  host.querySelectorAll('.done-accordion').forEach(el=>el.addEventListener('toggle',()=>{const id=el.closest('.list-card').dataset.list;el.open?shownDone.add(id):shownDone.delete(id);}));
 }
 
@@ -321,10 +324,16 @@ function ensureClassbookWeeks() {
 }
 function classbookHTML(list) {
   const entries = classbookEntries(list), current = classbookWeek();
+  if (classbookViewedWeek !== current) {
+    classbookOpenWeeks.clear();
+    classbookViewedWeek = current;
+  }
   const weeks = [...new Set(entries.map(entry=>entry.week))];
   return `<div class="classbook-weeks">${weeks.map(week=>{
     const label=classbookWeekLabel(week);
-    return `<section class="classbook-week"><div class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span>${week===current?'<small>Diese Woche</small>':''}</div>${entries.filter(entry=>entry.week===week).map(({item,level})=>`<button type="button" class="classbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(level+' · '+label.title+' bearbeiten')}"><span class="classbook-level">${level}</span><span class="classbook-lesson">${esc(item.done?item.text:'Turnstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</section>`;
+    const key=list.id+'|'+week;
+    const expanded=classbookOpenWeeks.has(key)?classbookOpenWeeks.get(key):week===current;
+    return `<details class="classbook-week" data-week="${esc(key)}" ${expanded?'open':'' }><summary class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${entries.filter(entry=>entry.week===week).map(({item,level})=>`<button type="button" class="classbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(level+' · '+label.title+' bearbeiten')}"><span class="classbook-level">${level}</span><span class="classbook-lesson">${esc(item.done?item.text:'Turnstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</div></details>`;
   }).join('')}</div>`;
 }
 function classbookEntryModal(id) {

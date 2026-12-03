@@ -541,3 +541,10 @@ body {
 .classbook-entry.has-lesson .classbook-lesson { opacity:1; font-weight:650; }
 .classbook-pencil { opacity:.65; font-size:20px; }
 .list-type-options:has(input[value="classbook"]) { flex-wrap:wrap; grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+/* Older school weeks fold down to the week number and date range. */
+.classbook-week > summary { list-style:none; cursor:pointer; margin-bottom:0; }
+.classbook-week > summary::-webkit-details-marker { display:none; }
+.classbook-week > summary .card-chevron { margin-left:auto; }
+.classbook-week[open] > summary { margin-bottom:12px; }
+.classbook-week[open] > summary .card-chevron { transform:rotate(225deg); margin-top:8px; }
