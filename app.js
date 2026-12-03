@@ -60,7 +60,10 @@ const TODO_STORE = 'Listen. · To-do';
 const isTodo = list => list?.store === TODO_STORE;
 const DISH_STORE = 'Listen. · Gerichte';
 const isDishes = list => list?.store === DISH_STORE;
-const isShopping = list => !isTodo(list) && !isDishes(list);
+const CLASSBOOK_STORE = 'Listen. · Klassenbuch';
+const classbookReady = new Set();
+const isClassbook = list => list?.store === CLASSBOOK_STORE;
+const isShopping = list => !isTodo(list) && !isDishes(list) && !isClassbook(list);
 
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
 const planDrafts = new Map();
@@ -248,13 +251,118 @@ function fitListOverview() {
   grid.classList.toggle('overview-title-only', tileHeight < 66);
 }
 
-function render(){if(draggedItem || tileDrag)return;let a=active();if(!a){state=initial();a=active();save();}
- const host=$('#listCards');const typed={};host.querySelectorAll('.card-add input').forEach(i=>{if(i.value)typed[i.closest('.list-card').dataset.list]=i.value;});const focusList=document.activeElement?.closest?.('.card-add')?.closest('.list-card')?.dataset.list;host.innerHTML=state.lists.map((l,index)=>{const all=listItems(l.id),todo=all.filter(x=>!x.done),done=all.filter(x=>x.done);return `<details name="einkauf-lists" class="list-card" data-kind="${isDishes(l)?'dishes':isTodo(l)?'todo':'shopping'}" data-color="${listColor(l,index)}" data-list="${esc(l.id)}" ${openedLists.has(l.id)?'open':''}><summary><span class="list-name">${esc(l.name)}</span><span class="open-count">${isDishes(l)?all.length+' Gerichte':todo.length+' offen'}</span><span class="card-chevron" aria-hidden="true"></span><button type="button" class="list-trash" data-card-action="delete-list" aria-label="Liste entfernen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button></summary><div class="card-top"><div class="card-meta"><span>${esc(l.sharedId?(cloudUser?(navigator.onLine?'Gemeinsam · verbunden':'Gemeinsam · offline'):'Gemeinsam · Anmeldung nötig'):'Privat · auf diesem Gerät')}</span><button data-card-action="menu" aria-label="Liste verwalten">⋯</button></div><div class="card-actions" ${!isShopping(l)?'hidden':''}><button data-card-action="scan">Zettel importieren</button><button class="gurkerl-copy" data-card-action="copy-gurkerl" ${todo.length ? '' : 'disabled'}>Für Gurkerl kopieren</button></div></div><div class="card-body"><form class="card-add"><input name="article" aria-label="${isDishes(l)?'Gericht':isTodo(l)?'Aufgabe':'Artikel'} für ${esc(l.name)}" placeholder="${isDishes(l)?'Gericht hinzufügen':isTodo(l)?'Aufgabe hinzufügen':'z. B. 500g Tofu'}" maxlength="140" autocomplete="off"><button class="dictation-mic" data-card-action="dictate" aria-label="Eintrag diktieren" type="button"><span aria-hidden="true">🎙</span></button><button aria-label="Eintrag hinzufügen" type="submit">+</button></form><div class="items">${isShopping(l)?departmentHTML(todo):(isDishes(l)?all:todo).map(item=>itemHTML(item,isDishes(l))).join('')}</div>${(isDishes(l)?!all.length:!todo.length)?`<p class="empty">${done.length?'Alles erledigt.':'Deine Liste ist noch leer.'}</p>`:''}${!isDishes(l)&&done.length?`<details class="done-accordion" ${shownDone.has(l.id)?'open':''}><summary>Erledigt · ${done.length}<span class="card-chevron" aria-hidden="true"></span></summary><div class="items done-items">${done.map(item=>itemHTML(item)).join('')}</div><button type="button" class="danger wide clear-done" data-card-action="clear-done">Erledigte löschen</button></details>`:''}${isDishes(l)?weekPlanHTML(l):''}<div class="card-secondary" ${isDishes(l)?'hidden':''}><button data-card-action="recipe">Aus Rezept</button><button data-card-action="share">Teilen</button><button data-card-action="export">Weitere Exporte</button></div></div></details>`;}).join('');
+function render(){if(draggedItem || tileDrag)return;ensureClassbookWeeks();let a=active();if(!a){state=initial();a=active();save();}
+ const host=$('#listCards');const typed={};host.querySelectorAll('.card-add input').forEach(i=>{if(i.value)typed[i.closest('.list-card').dataset.list]=i.value;});const focusList=document.activeElement?.closest?.('.card-add')?.closest('.list-card')?.dataset.list;host.innerHTML=state.lists.map((l,index)=>{const all=listItems(l.id),todo=all.filter(x=>!x.done),done=all.filter(x=>x.done);return `<details name="einkauf-lists" class="list-card" data-kind="${isClassbook(l)?'classbook':isDishes(l)?'dishes':isTodo(l)?'todo':'shopping'}" data-color="${listColor(l,index)}" data-list="${esc(l.id)}" ${openedLists.has(l.id)?'open':''}><summary><span class="list-name">${esc(l.name)}</span><span class="open-count">${isClassbook(l)?'GS1 · GS2':isDishes(l)?all.length+' Gerichte':todo.length+' offen'}</span><span class="card-chevron" aria-hidden="true"></span><button type="button" class="list-trash" data-card-action="delete-list" aria-label="Liste entfernen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button></summary><div class="card-top"><div class="card-meta"><span>${esc(l.sharedId?(cloudUser?(navigator.onLine?'Gemeinsam · verbunden':'Gemeinsam · offline'):'Gemeinsam · Anmeldung nötig'):'Privat · auf diesem Gerät')}</span><button data-card-action="menu" aria-label="Liste verwalten">⋯</button></div><div class="card-actions" ${!isShopping(l)?'hidden':''}><button data-card-action="scan">Zettel importieren</button><button class="gurkerl-copy" data-card-action="copy-gurkerl" ${todo.length ? '' : 'disabled'}>Für Gurkerl kopieren</button></div></div><div class="card-body">${isClassbook(l)?classbookHTML(l):`<form class="card-add"><input name="article" aria-label="${isDishes(l)?'Gericht':isTodo(l)?'Aufgabe':'Artikel'} für ${esc(l.name)}" placeholder="${isDishes(l)?'Gericht hinzufügen':isTodo(l)?'Aufgabe hinzufügen':'z. B. 500g Tofu'}" maxlength="140" autocomplete="off"><button class="dictation-mic" data-card-action="dictate" aria-label="Eintrag diktieren" type="button"><span aria-hidden="true">🎙</span></button><button aria-label="Eintrag hinzufügen" type="submit">+</button></form><div class="items">${isShopping(l)?departmentHTML(todo):(isDishes(l)?all:todo).map(item=>itemHTML(item,isDishes(l))).join('')}</div>${(isDishes(l)?!all.length:!todo.length)?`<p class="empty">${done.length?'Alles erledigt.':'Deine Liste ist noch leer.'}</p>`:''}${!isDishes(l)&&done.length?`<details class="done-accordion" ${shownDone.has(l.id)?'open':''}><summary>Erledigt · ${done.length}<span class="card-chevron" aria-hidden="true"></span></summary><div class="items done-items">${done.map(item=>itemHTML(item)).join('')}</div><button type="button" class="danger wide clear-done" data-card-action="clear-done">Erledigte löschen</button></details>`:''}${isDishes(l)?weekPlanHTML(l):''}<div class="card-secondary" ${isDishes(l)?'hidden':''}><button data-card-action="recipe">Aus Rezept</button><button data-card-action="share">Teilen</button><button data-card-action="export">Weitere Exporte</button></div>`}</div></details>`;}).join('');
  applyTileEditMode();
  host.querySelectorAll('.list-card').forEach(c=>{const v=typed[c.dataset.list];if(v!=null)c.querySelector('.card-add input').value=v;if(focusList&&c.dataset.list===focusList)c.querySelector('.card-add input').focus();});
  host.querySelectorAll('.list-card').forEach(el=>el.addEventListener('toggle',()=>{const id=el.dataset.list;if(el.open){if(!openedLists.has(id)){openedLists.clear();openedLists.add(id);state.activeId=id;save();window.scrollTo(0,0);}}else openedLists.delete(id);fitListOverview();}));
  host.querySelectorAll('.done-accordion').forEach(el=>el.addEventListener('toggle',()=>{const id=el.closest('.list-card').dataset.list;el.open?shownDone.add(id):shownDone.delete(id);}));
 }
+
+// Weekly classbook slots use the existing item fields, including Firebase and backup.
+// amount stores [format, Monday, level]; done means that a lesson has been entered.
+function localCalendarDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+function classbookWeek(date = localCalendarDate()) {
+  const day = new Date(date+'T12:00:00Z');
+  day.setUTCDate(day.getUTCDate() - (day.getUTCDay()+6)%7);
+  return day.toISOString().slice(0,10);
+}
+function classbookMeta(item) {
+  try {
+    const [format,week,level] = JSON.parse(item.amount);
+    if (format !== 'cb1' || !/^\d{4}-\d{2}-\d{2}$/.test(week) || !['GS1','GS2'].includes(level)) return null;
+    if (!Number.isFinite(Date.parse(week+'T12:00:00Z')) || classbookWeek(week)!==week) return null;
+    return {week,level};
+  } catch { return null; }
+}
+function classbookWeekLabel(week) {
+  const monday = new Date(week+'T12:00:00Z');
+  const thursday = new Date(monday); thursday.setUTCDate(thursday.getUTCDate()+3);
+  const year = thursday.getUTCFullYear();
+  const first = new Date(Date.UTC(year,0,1,12));
+  const number = Math.ceil(((thursday-first)/86400000+1)/7);
+  const friday = new Date(monday); friday.setUTCDate(friday.getUTCDate()+4);
+  const fmt = date => date.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',timeZone:'UTC'});
+  return {title:`KW ${number} · ${year}`,range:`${fmt(monday)} – ${fmt(friday)}`};
+}
+function classbookEntries(list) {
+  const slots = new Map();
+  for (const item of listItems(list.id)) {
+    const meta = classbookMeta(item);
+    if (!meta) continue;
+    const key = meta.week+'|'+meta.level, previous = slots.get(key);
+    // Keep an entered lesson visible if two devices generated the same empty slot.
+    if (!previous || (item.done && !previous.item.done) ||
+        (item.done===previous.item.done && item.updatedAt>previous.item.updatedAt)) slots.set(key,{item,...meta});
+  }
+  return [...slots.values()].sort((a,b)=>b.week.localeCompare(a.week)||a.level.localeCompare(b.level));
+}
+function ensureClassbookWeeks() {
+  const week = classbookWeek();
+  const created = [];
+  for (const list of state.lists.filter(isClassbook)) {
+    const existing = classbookEntries(list);
+    for (const level of ['GS1','GS2']) {
+      if (existing.some(entry=>entry.week===week && entry.level===level)) continue;
+      const item = {id:`cb-${list.sharedId||list.id}-${week}-${level}`,listId:list.id,
+        text:level,amount:JSON.stringify(['cb1',week,level]),done:false,updatedAt:Date.now()};
+      state.items.push(item);created.push([list,item]);
+    }
+  }
+  if (!created.length) return false;
+  save();
+  for (const [list,item] of created) {
+    // Wait for the first server snapshot before uploading generated blank slots.
+    if (!list.sharedId || classbookReady.has(list.sharedId)) syncItem(list,item,'set');
+  }
+  return true;
+}
+function classbookHTML(list) {
+  const entries = classbookEntries(list), current = classbookWeek();
+  const weeks = [...new Set(entries.map(entry=>entry.week))];
+  return `<div class="classbook-weeks">${weeks.map(week=>{
+    const label=classbookWeekLabel(week);
+    return `<section class="classbook-week"><div class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span>${week===current?'<small>Diese Woche</small>':''}</div>${entries.filter(entry=>entry.week===week).map(({item,level})=>`<button type="button" class="classbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(level+' · '+label.title+' bearbeiten')}"><span class="classbook-level">${level}</span><span class="classbook-lesson">${esc(item.done?item.text:'Turnstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</section>`;
+  }).join('')}</div>`;
+}
+function classbookEntryModal(id) {
+  const item=state.items.find(item=>item.id===id), meta=item && classbookMeta(item);
+  if (!meta) return;
+  openModal(meta.level+' · '+classbookWeekLabel(meta.week).title,`<form id="classbookEntryForm"><label class="field">Meine Turnstunde<textarea name="lesson" maxlength="140" rows="4" placeholder="z. B. Geräteparcours mit Balancieren und Springen">${esc(item.done?item.text:'')}</textarea></label><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button></div></form>`);
+  $('#classbookEntryForm').onsubmit=event=>{
+    event.preventDefault();
+    const current=state.items.find(entry=>entry.id===id);
+    if (!current) return closeModal();
+    const lesson=event.currentTarget.elements.lesson.value.trim().slice(0,140);
+    current.text=lesson || meta.level;current.done=!!lesson;current.updatedAt=Date.now();
+    persist();syncItem(state.lists.find(list=>list.id===current.listId),current,'set');closeModal();
+  };
+}
+function classbookText(list) {
+  let lastWeek='';
+  return classbookEntries(list).map(({item,week,level})=>{
+    const heading=week!==lastWeek ? (lastWeek?'\n':'')+classbookWeekLabel(week).title+'\n' : '';
+    lastWeek=week;return heading+level+': '+(item.done?item.text:'Noch nicht eingetragen');
+  }).join('\n');
+}
+function classbookMenu(list) {
+  openModal('Klassenbuch verwalten',`<form id="classbookSettings"><label class="field">Name<input name="name" maxlength="70" required value="${esc(list.name)}"></label>${colorField(listColor(list))}<div class="modal-actions"><button class="primary wide" type="submit">Speichern</button></div></form><hr class="divider"><div class="modal-actions"><button class="secondary" id="copyClassbook" type="button">Einträge kopieren</button><button class="secondary" id="shareClassbookText" type="button">Als Text teilen</button><button class="secondary" id="pairClassbook" type="button">Geräte verbinden</button><button class="danger" id="deleteClassbook" type="button">Klassenbuch löschen</button></div>`);
+  $('#classbookSettings').onsubmit=event=>{event.preventDefault();list.name=formVal('name').slice(0,70);list.color=event.currentTarget.elements.listColor.value;persist();syncMeta(list);closeModal();};
+  $('#copyClassbook').onclick=async()=>{try{await clipboardText(classbookText(list));alertToast('Klassenbuch kopiert');}catch{alertToast('Kopieren nicht verfügbar');}};
+  $('#shareClassbookText').onclick=()=>shareText(list.name,classbookText(list));
+  $('#pairClassbook').onclick=pairModal;
+  $('#deleteClassbook').onclick=()=>removeList(list);
+}
+function refreshClassbookWeek() {
+  if (document.hidden || draggedItem || tileDrag) return;
+  if (ensureClassbookWeeks()) {render();fitListOverview();}
+}
+window.addEventListener('focus',refreshClassbookWeek);
+document.addEventListener('visibilitychange',refreshClassbookWeek);
+setInterval(refreshClassbookWeek,60000);
+
 // Reihenfolge für den Einkauf. Die Zuordnung wird aus dem Artikelnamen berechnet.
 const departments = [
   ['Obst & Gemüse', /^(obst|gem[uü]se|[aä]pfel|apfel|birne|banane|orange|mandarine|zitrone|limette|avocado|kiwi|mango|ananas|melone|traube|beeren|erdbeer|heidelbeer|himbeer|paprika|gurke|zucchini|paradeis|tomate|kartoffel|erdapfel|erd[aä]pfel|zwiebel|knoblauch|karotte|m[oö]hre|salat|rucola|brokkoli|karfiol|blumenkohl|kohl|kraut|k[uü]rbis|melanzani|aubergine|spargel|champignon|pilz|spinat|erbse|fisole|lauch|sellerie|radies|rettich|ingwer|petersil|schnittlauch|basilikum)/],
@@ -330,12 +438,12 @@ function persist(){save();render();}
 function useList(id){if(state.lists.some(x=>x.id===id)){state.activeId=id;persist();}}
 function addItem(text,amount=''){const a=active(),t=text.trim();if(!t)return;const parsed=!isShopping(a)?{text:t,amount:''}:splitQuantity(t);let item={id:uid(),listId:a.id,text:(amount?t:parsed.text).slice(0,140),amount:String(amount||parsed.amount).trim().slice(0,100),done:false,updatedAt:Date.now()};state.items.push(item);persist();syncItem(a,item,'set');}
 function editItem(id,text,amount){const item=state.items.find(i=>i.id===id);if(!item||!text.trim())return;item.text=text.trim().slice(0,140);item.amount=amount.trim().slice(0,100);item.updatedAt=Date.now();persist();syncItem(state.lists.find(l=>l.id===item.listId),item,'set');}
-function toggleItem(id){const item=state.items.find(x=>x.id===id);if(!item)return;item.done=!item.done;item.updatedAt=Date.now();persist();syncItem(state.lists.find(l=>l.id===item.listId),item,'set');}
+function toggleItem(id){const item=state.items.find(x=>x.id===id);if(!item||isClassbook(state.lists.find(l=>l.id===item.listId)))return;item.done=!item.done;item.updatedAt=Date.now();persist();syncItem(state.lists.find(l=>l.id===item.listId),item,'set');}
 function deleteItem(id){const item=state.items.find(x=>x.id===id);if(!item)return;const l=state.lists.find(x=>x.id===item.listId);state.items=state.items.filter(x=>x.id!==id);persist();syncItem(l,item,'delete');}
 function moveItem(id,targetListId){const item=state.items.find(x=>x.id===id),oldList=state.lists.find(x=>x.id===item?.listId),dest=state.lists.find(x=>x.id===targetListId);if(!item||!dest||!oldList||oldList.id===dest.id)return;syncItem(oldList,item,'delete');item.listId=dest.id;item.updatedAt=Date.now();syncItem(dest,item,'set');persist();alertToast('Artikel in „'+dest.name+'“ verschoben');}
 function createList(name,store,color){if(!name.trim())return;const l={id:uid(),name:name.trim().slice(0,70),store:store.trim().slice(0,60)||'Alle Geschäfte',sharedId:null,color};state.lists.push(l);state.activeId=l.id;openedLists.clear();openedLists.add(l.id);persist();}
 function newListModal(){
- openModal('Neue Liste',`<form id="listForm"><fieldset class="list-types item-department"><legend>Listentyp</legend><div class="list-type-options"><label><input type="radio" name="listType" value="shopping" checked><span class="category-choice"><span>Einkauf</span></span></label><label><input type="radio" name="listType" value="todo"><span class="category-choice"><span>To-do</span></span></label><label><input type="radio" name="listType" value="dishes"><span class="category-choice"><span>Gerichte</span></span></label></div></fieldset><label class="field">Name der Liste<input name="name" placeholder="z. B. Wocheneinkauf" maxlength="70" required autofocus></label><label class="field" id="newStoreLabel">Geschäft<select name="store" id="newStore">${storeOptions()}<option value="__custom__">Anderes Geschäft …</option></select></label><label class="field hidden" id="customStoreLabel">Geschäft eingeben<input name="customStore" maxlength="60" placeholder="z. B. Wochenmarkt"></label>${colorField(listColor({},state.lists.length))}<div class="modal-actions"><button class="primary wide" type="submit">Liste erstellen</button></div></form>`);
+ openModal('Neue Liste',`<form id="listForm"><fieldset class="list-types item-department"><legend>Listentyp</legend><div class="list-type-options"><label><input type="radio" name="listType" value="shopping" checked><span class="category-choice"><span>Einkauf</span></span></label><label><input type="radio" name="listType" value="todo"><span class="category-choice"><span>To-do</span></span></label><label><input type="radio" name="listType" value="dishes"><span class="category-choice"><span>Gerichte</span></span></label><label><input type="radio" name="listType" value="classbook"><span class="category-choice"><span>Klassenbuch</span></span></label></div></fieldset><label class="field">Name der Liste<input name="name" placeholder="z. B. Wocheneinkauf" maxlength="70" required autofocus></label><label class="field" id="newStoreLabel">Geschäft<select name="store" id="newStore">${storeOptions()}<option value="__custom__">Anderes Geschäft …</option></select></label><label class="field hidden" id="customStoreLabel">Geschäft eingeben<input name="customStore" maxlength="60" placeholder="z. B. Wochenmarkt"></label>${colorField(listColor({},state.lists.length))}<div class="modal-actions"><button class="primary wide" type="submit">Liste erstellen</button></div></form>`);
  const form=$('#listForm'), typeSelect=form.elements.listType, storeSelect=$('#newStore'), customLabel=$('#customStoreLabel');
  form.addEventListener('change',event=>{
    if(event.target.name!=='listType')return;
@@ -343,13 +451,13 @@ function newListModal(){
    const shopping=typeSelect.value==='shopping';
    $('#newStoreLabel').classList.toggle('hidden',!shopping);
    customLabel.classList.toggle('hidden',!shopping||storeSelect.value!=='__custom__');
-   $('#listForm').elements.name.placeholder=shopping?'z. B. Wocheneinkauf':todo?'z. B. Schule':'z. B. Lieblingsgerichte';
+   $('#listForm').elements.name.placeholder=shopping?'z. B. Wocheneinkauf':todo?'z. B. Schule':typeSelect.value==='classbook'?'z. B. Turnstunden':'z. B. Lieblingsgerichte';
  });
  storeSelect.onchange=()=>{customLabel.classList.toggle('hidden',storeSelect.value!=='__custom__');if(!customLabel.classList.contains('hidden'))customLabel.querySelector('input').focus();};
- $('#listForm').onsubmit=e=>{e.preventDefault();const store=typeSelect.value==='dishes'?DISH_STORE:typeSelect.value==='todo'?TODO_STORE:(storeSelect.value==='__custom__'?formVal('customStore'):storeSelect.value);if(!store||(typeSelect.value==='shopping'&&[TODO_STORE,DISH_STORE].includes(store))){alertToast('Bitte ein anderes Geschäft eingeben');return;}createList(formVal('name'),store,e.currentTarget.elements.listColor.value);closeModal();alertToast('Liste erstellt');};
+ $('#listForm').onsubmit=e=>{e.preventDefault();const store=typeSelect.value==='classbook'?CLASSBOOK_STORE:typeSelect.value==='dishes'?DISH_STORE:typeSelect.value==='todo'?TODO_STORE:(storeSelect.value==='__custom__'?formVal('customStore'):storeSelect.value);if(!store||(typeSelect.value==='shopping'&&[TODO_STORE,DISH_STORE,CLASSBOOK_STORE].includes(store))){alertToast('Bitte ein anderes Geschäft eingeben');return;}createList(formVal('name'),store,e.currentTarget.elements.listColor.value);closeModal();alertToast('Liste erstellt');};
 }
-function itemModal(id){const x=state.items.find(z=>z.id===id);if(!x)return;const list=state.lists.find(list=>list.id===x.listId), todo=isTodo(list), dish=isDishes(list);const otherListOptions=state.lists.map(l=>`<option value="${esc(l.id)}" ${l.id===x.listId?'selected':''}>${esc(l.name)} (${isDishes(l)?'Gerichte':isTodo(l)?'To-do':esc(l.store)})</option>`).join('');openModal(dish?'Gericht bearbeiten':todo?'Aufgabe bearbeiten':'Artikel bearbeiten',`<form id="itemForm"><label class="field">${dish?'Gericht':'Artikel'}<input name="name" value="${esc(itemInput(x))}" maxlength="243" placeholder="${dish?'z. B. Paprikahendl':'z. B. 500g Tofu'}" required></label>${dish?`<label class="field">Zutaten · eine pro Zeile<textarea name="ingredients" rows="6" maxlength="12000" placeholder="500 g Hendl&#10;2 Paprika&#10;1 Zwiebel">${esc(x.ingredients || '')}</textarea></label>`:''}<label class="field">Liste<select name="targetList">${otherListOptions}</select></label><div class="modal-actions"><button class="primary" type="submit">Speichern</button>${todo||dish?'':'<button class="secondary" id="itemCategoryBtn" type="button">Kategorie ändern</button>'}<button class="danger" id="deleteItemBtn" type="button">Löschen</button></div></form>`);$('#itemForm').onsubmit=e=>{e.preventDefault();const value=formVal('name');if(!value)return;if(dish){const current=state.items.find(item=>item.id===id);if(!current){closeModal();return;}current.ingredients=formVal('ingredients').slice(0,12000);const oldName=current.text;const newName=value.slice(0,140);if(oldName!==newName&&!listItems(list.id).some(item=>item.id!==id&&dishKey(item.text)===dishKey(oldName))){for(const plan of [list.weekPlan,planDrafts.get(list.id)]){if(!plan)continue;const index=plan.findIndex(name=>dishKey(name)===dishKey(oldName));if(index>=0)plan[index]=plan.some((name,i)=>i!==index&&dishKey(name)===dishKey(newName))?'':newName;}}save();}if(value!==itemInput(x)){const parsed=todo||dish?{text:value,amount:''}:splitQuantity(value);editItem(id,parsed.text,parsed.amount);}const dest=formVal('targetList');if(dest && dest!==x.listId)moveItem(id,dest);closeModal();};if(!todo&&!dish)$('#itemCategoryBtn').onclick=()=>categoryModal(id);$('#deleteItemBtn').onclick=async()=>{if(await confirmDeletion('Eintrag löschen?', '„'+x.text+'“ wird aus der Liste gelöscht.')){deleteItem(id);closeModal();}};}
-function listModal(){let l=active();openModal('Liste verwalten',`
+function itemModal(id){const x=state.items.find(z=>z.id===id);if(!x)return;if(isClassbook(state.lists.find(l=>l.id===x.listId)))return classbookEntryModal(id);const list=state.lists.find(list=>list.id===x.listId), todo=isTodo(list), dish=isDishes(list);const otherListOptions=state.lists.filter(l=>!isClassbook(l)).map(l=>`<option value="${esc(l.id)}" ${l.id===x.listId?'selected':''}>${esc(l.name)} (${isDishes(l)?'Gerichte':isTodo(l)?'To-do':esc(l.store)})</option>`).join('');openModal(dish?'Gericht bearbeiten':todo?'Aufgabe bearbeiten':'Artikel bearbeiten',`<form id="itemForm"><label class="field">${dish?'Gericht':'Artikel'}<input name="name" value="${esc(itemInput(x))}" maxlength="243" placeholder="${dish?'z. B. Paprikahendl':'z. B. 500g Tofu'}" required></label>${dish?`<label class="field">Zutaten · eine pro Zeile<textarea name="ingredients" rows="6" maxlength="12000" placeholder="500 g Hendl&#10;2 Paprika&#10;1 Zwiebel">${esc(x.ingredients || '')}</textarea></label>`:''}<label class="field">Liste<select name="targetList">${otherListOptions}</select></label><div class="modal-actions"><button class="primary" type="submit">Speichern</button>${todo||dish?'':'<button class="secondary" id="itemCategoryBtn" type="button">Kategorie ändern</button>'}<button class="danger" id="deleteItemBtn" type="button">Löschen</button></div></form>`);$('#itemForm').onsubmit=e=>{e.preventDefault();const value=formVal('name');if(!value)return;if(dish){const current=state.items.find(item=>item.id===id);if(!current){closeModal();return;}current.ingredients=formVal('ingredients').slice(0,12000);const oldName=current.text;const newName=value.slice(0,140);if(oldName!==newName&&!listItems(list.id).some(item=>item.id!==id&&dishKey(item.text)===dishKey(oldName))){for(const plan of [list.weekPlan,planDrafts.get(list.id)]){if(!plan)continue;const index=plan.findIndex(name=>dishKey(name)===dishKey(oldName));if(index>=0)plan[index]=plan.some((name,i)=>i!==index&&dishKey(name)===dishKey(newName))?'':newName;}}save();}if(value!==itemInput(x)){const parsed=todo||dish?{text:value,amount:''}:splitQuantity(value);editItem(id,parsed.text,parsed.amount);}const dest=formVal('targetList');if(dest && dest!==x.listId)moveItem(id,dest);closeModal();};if(!todo&&!dish)$('#itemCategoryBtn').onclick=()=>categoryModal(id);$('#deleteItemBtn').onclick=async()=>{if(await confirmDeletion('Eintrag löschen?', '„'+x.text+'“ wird aus der Liste gelöscht.')){deleteItem(id);closeModal();}};}
+function listModal(){let l=active();if(isClassbook(l))return classbookMenu(l);openModal('Liste verwalten',`
 <div class="list-menu-grid">
   <button id="syncListBtn" class="menu-action" type="button"><span>♧</span> Liste mit Partnerin verbinden <small>QR-Code / Synchronisierung</small></button>
   <button id="cloneListBtn" class="menu-action" type="button"><span>▤</span> Liste klonen <small>Eine private Kopie für den nächsten Einkauf</small></button>
@@ -624,7 +732,7 @@ function dictationModal(listId) {
 function splitQuantity(raw){const s=String(raw||'').trim();const note=s.match(/^(.+?)\s+—\s+(.+)$/);if(note)return {text:note[1].trim(),amount:note[2].trim()};const prefix=s.match(/^(\d+(?:[,.]\d+)?\s*(?:kg|g|l|liter|ml|stk\.?|st\.?|packungen?|stück|x|becher|flaschen?|dosen?|bund|päckchen|el|tl))\s+(.+)$/i);if(prefix)return {amount:prefix[1].trim(),text:prefix[2].trim()};const simple=s.match(/^(\d+(?:[,.]\d+)?)\s*[x×]\s+(.+)$/i);if(simple)return {amount:simple[1]+' ×',text:simple[2].trim()};const numeric=s.match(/^(\d+(?:[,.]\d+)?)\s+(.+)$/);if(numeric)return {amount:numeric[1],text:numeric[2].trim()};return {amount:'',text:s};}
 function addMultiple(raw,listId){const lines=cleanLines(raw),l=state.lists.find(x=>x.id===listId)||active();const entries=lines.map(line=>isShopping(l)?splitQuantity(line):{text:line,amount:''});return addParsedItems(entries,l);}
 function addParsedItems(entries,l){let added=0,skipped=0;const seen=new Set(listItems(l.id).filter(i=>!i.done).map(i=>`${i.text.toLocaleLowerCase('de').trim()}|${i.amount.toLocaleLowerCase('de').trim()}`));for(const parsed of entries){const key=`${parsed.text.toLocaleLowerCase('de').trim()}|${parsed.amount.toLocaleLowerCase('de').trim()}`;if(seen.has(key)){skipped++;continue;}seen.add(key);const item={id:uid(),listId:l.id,text:parsed.text.slice(0,140),amount:parsed.amount.slice(0,100),done:false,updatedAt:Date.now()};state.items.push(item);syncItem(l,item,'set');added++;}persist();if(skipped)alertToast(`${skipped} doppelte Artikel übersprungen`);return added;}
-function textFor(list,openOnly=true){const items=listItems(list.id).filter(x=>!openOnly||!x.done);return items.map(x=>`${x.amount?x.amount+' ':''}${x.text}`).join('\n');}
+function textFor(list,openOnly=true){if(isClassbook(list))return classbookText(list);const items=listItems(list.id).filter(x=>!openOnly||!x.done);return items.map(x=>`${x.amount?x.amount+' ':''}${x.text}`).join('\n');}
 async function copyCurrent(){let t=textFor(active());if(!t){alertToast('Keine offenen Artikel zum Kopieren');return;}const full=`Finde bitte möglichst günstige passende Produkte für diese Einkaufsliste und füge sie meinem Warenkorb hinzu. Vergleiche den Grundpreis, beachte Mengen und frage bei Unklarheiten nach:\n\n${t}`;try{await clipboardText(full);alertToast('Für Gurkerl / Maia kopiert');}catch(e){openModal('Liste zum Kopieren',`<textarea class="editarea" readonly id="copyArea">${esc(full)}</textarea><p class="info">Text markieren und kopieren.</p>`);$('#copyArea').select();}}
 function downloadFile(filename,text,type){if(window.AndroidEinkauf?.saveFile){window.AndroidEinkauf.saveFile(filename,text,type);return;}const b=new Blob([text],{type});let url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function exportModal(){let l=active();openModal('Export & Gurkerl',`<p class="notice">Für Gurkerl kopieren wir die offenen Artikel als Text mit einer Bitte um günstige passende Produkte. Anschließend in den Maia-Chat einfügen. Der Warenkorb wird nicht automatisch übertragen.</p><div class="modal-actions"><button class="primary wide" id="copyMaia">Für Gurkerl kopieren</button><button class="secondary" id="openGurkerl">Gurkerl öffnen ↗</button><button class="secondary" id="copyPlain">Nur Liste kopieren</button><button class="secondary" id="exportTxt">Textdatei exportieren</button><button class="secondary" id="exportCsv">CSV exportieren</button></div>`);$('#copyMaia').onclick=copyCurrent;$('#openGurkerl').onclick=()=>{if(window.AndroidEinkauf?.openURL)window.AndroidEinkauf.openURL('https://www.gurkerl.at/');else window.open('https://www.gurkerl.at/','_blank','noopener');};$('#copyPlain').onclick=async()=>{let t=textFor(l);if(!t){alertToast('Keine offenen Artikel');return;}try{await clipboardText(t);alertToast('Liste kopiert');}catch(e){alertToast('Kopieren nicht verfügbar');}};$('#exportTxt').onclick=()=>downloadFile('Einkauf-'+slug(l.name)+'.txt',textFor(l),'text/plain;charset=utf-8');$('#exportCsv').onclick=()=>{let rows=[['Artikel','Menge','Erledigt','Geschäft'],...listItems(l.id).map(x=>[x.text,x.amount,x.done?'ja':'nein',l.store])];downloadFile('Einkauf-'+slug(l.name)+'.csv','\ufeff'+rows.map(r=>r.map(s=>'"'+String(s).replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');};}
@@ -772,6 +880,7 @@ function watchList(list) {
     if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
     const current = state.lists.find(entry => entry.sharedId === id);
     if (!current) return;
+    if (isClassbook(current)) classbookReady.add(id);
     const pending = new Set(state.pending.filter(task => task.id === id).map(task => task.itemId));
     const remote = new Map(snapshot.docs.map(doc => [doc.id, doc.data()]));
     const readItem = (itemId, data) => ({
@@ -797,7 +906,7 @@ function watchList(list) {
   flushPending();
 }
 async function startShare(){if(!needCloud())return;const l=active();if(l.sharedId&&l.ownerUid&&l.ownerUid!==cloudUser.uid){alertToast('Nur die erstellende Person kann neue Einladungen versenden');return;}if(l.sharedId)return createInvite(l);
- try{let sid=uid();let ref=sharedRef(sid),batch=cloud.batch();await ref.set({name:l.name,store:l.store,ownerUid:cloudUser.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp()});for(const item of listItems(l.id))batch.set(ref.collection('items').doc(item.id),{text:item.text,amount:item.amount,done:item.done,updatedAt:item.updatedAt});await batch.commit();l.sharedId=sid;l.ownerUid=cloudUser.uid;persist();watchList(l);await createInvite(l);}catch(e){console.error(e);alertToast('Teilen nicht möglich: '+e.message);}}
+ try{let sid=uid();let ref=sharedRef(sid),batch=cloud.batch();await ref.set({name:l.name,store:l.store,ownerUid:cloudUser.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp()});const sharedItems=listItems(l.id).map(item=>{const meta=isClassbook(l)&&classbookMeta(item);return {item,id:meta?`cb-${sid}-${meta.week}-${meta.level}`:item.id};});for(const {item,id} of sharedItems)batch.set(ref.collection('items').doc(id),{text:item.text,amount:item.amount,done:item.done,updatedAt:item.updatedAt});await batch.commit();if(isClassbook(l))for(const {item,id} of sharedItems)item.id=id;l.sharedId=sid;l.ownerUid=cloudUser.uid;persist();watchList(l);await createInvite(l);}catch(e){console.error(e);alertToast('Teilen nicht möglich: '+e.message);}}
 async function createInvite(l){if(!needCloud())return;try{let code=uid().replace(/-/g,'')+uid().replace(/-/g,'');let expires=firebase.firestore.Timestamp.fromDate(new Date(Date.now()+15*60*1000));await cloud.collection('invites').doc(code).set({listId:l.sharedId,ownerUid:cloudUser.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp(),expiresAt:expires,usedBy:null});
  const qrValue='EINKAUF:'+code;openModal('Partner verbinden',`<div class="notice">Diese Einladung ist <strong>15 Minuten</strong> gültig und nur einmal nutzbar. Lass den QR-Code in der zweiten App scannen.</div><div class="qr-box" id="qrOutput"></div><p class="modal-label" style="text-align:center">Alternativ Code weitergeben</p><div class="codebox" id="pairCode">${esc(code)}</div><div class="modal-actions"><button class="primary wide" id="copyCode">Einladungscode kopieren</button><button class="secondary wide" id="shareCode">Per Messenger teilen</button></div>`);
  const q=new WohinQR(-1,0);q.addData(qrValue);q.make();const n=q.getModuleCount(),pad=4;let rects='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))rects+=`<rect x="${x+pad}" y="${y+pad}" width="1" height="1"/>`;$('#qrOutput').innerHTML=`<svg aria-label="QR-Einladung" role="img" viewBox="0 0 ${n+2*pad} ${n+2*pad}" width="235" height="235" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><g fill="#172b21">${rects}</g></svg>`;$('#copyCode').onclick=async()=>{if(window.AndroidEinkauf?.copyText)window.AndroidEinkauf.copyText(code);else await navigator.clipboard.writeText(code);alertToast('Code kopiert');};$('#shareCode').onclick=async()=>{try{if(navigator.share)await navigator.share({text:'Einkauf-Einladungscode: '+code});else {if(window.AndroidEinkauf?.copyText)window.AndroidEinkauf.copyText(code);else await navigator.clipboard.writeText(code);alertToast('Code kopiert');}}catch(e){}};}
@@ -1152,7 +1261,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && tileEditing && $('#overlay').hidden) exitTileEditMode();
 });
 $('#closeModal').onclick=closeModal;$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#overlay').hidden)closeModal();});
-$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const item=e.target.closest('[data-act]');if(item){if(item.dataset.act==='toggle')toggleItem(item.dataset.id);if(item.dataset.act==='edit')itemModal(item.dataset.id);return;}const action=e.target.closest('[data-card-action]')?.dataset.cardAction;if(['new-week','reroll-day','save-week','copy-week','share-week','ingredients-week'].includes(action))return weekAction(active(),action,e.target.closest('[data-card-action]'));if(action==='clear-done')return clearDone(active());if(action==='menu')listModal();if(action==='scan')scanModal();if(action==='dictate')dictationModal(card.dataset.list);if(action==='share')pairModal();if(action==='recipe')recipeImportModal();if(action==='copy-gurkerl')copyCurrent();if(action==='export')exportModal();});
+$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const cb=e.target.closest('[data-classbook-entry]');if(cb)return classbookEntryModal(cb.dataset.classbookEntry);const item=e.target.closest('[data-act]');if(item){if(item.dataset.act==='toggle')toggleItem(item.dataset.id);if(item.dataset.act==='edit')itemModal(item.dataset.id);return;}const action=e.target.closest('[data-card-action]')?.dataset.cardAction;if(['new-week','reroll-day','save-week','copy-week','share-week','ingredients-week'].includes(action))return weekAction(active(),action,e.target.closest('[data-card-action]'));if(action==='clear-done')return clearDone(active());if(action==='menu')listModal();if(action==='scan')scanModal();if(action==='dictate')dictationModal(card.dataset.list);if(action==='share')pairModal();if(action==='recipe')recipeImportModal();if(action==='copy-gurkerl')copyCurrent();if(action==='export')exportModal();});
 $('#listCards').addEventListener('submit',e=>{if(!e.target.matches('.card-add'))return;e.preventDefault();const id=e.target.closest('.list-card').dataset.list;state.activeId=id;const input=e.target.elements.article;const v=input.value;if(!v.trim())return;input.value='';addItem(v);const fresh=[...$('#listCards').querySelectorAll('.list-card')].find(c=>c.dataset.list===id);fresh.querySelector('input').focus();});
 $('#newListBtn').onclick=newListModal;$('#settingsBtn').onclick=settingsModal;
 $('#scanFile').onchange=e=>{handleImage(e.target.files?.[0]);e.target.value='';};$('#backupFile').onchange=e=>{restore(e.target.files?.[0]);e.target.value='';};

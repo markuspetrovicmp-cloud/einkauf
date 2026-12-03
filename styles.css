@@ -527,3 +527,17 @@ body {
 /* Downward swipes on the open heading fold the list; entries keep native scrolling. */
 .list-card[open] { overscroll-behavior-y: contain; }
 .list-card[open] > summary { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+
+/* Weekly classbook keeps the bento card, marker headings and theme colors. */
+.classbook-weeks { display:grid; gap:22px; padding-top:8px; }
+.classbook-week { border:1px solid var(--line,#d9decc); border-radius:17px; padding:14px; }
+.classbook-week-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:12px; }
+.classbook-week-heading h3 { margin:0; font-size:16px; font-family:"Permanent Marker",system-ui,sans-serif; font-weight:400; }
+.classbook-week-heading > span { font-size:12px; }
+.classbook-week-heading small { font-size:11px; opacity:.72; flex-basis:100%; }
+.classbook-entry { display:grid; grid-template-columns:45px minmax(0,1fr) 18px; align-items:center; gap:10px; width:100%; min-height:74px; padding:12px 0; border:0; border-top:1px solid var(--line,#d9decc); background:transparent; color:inherit; text-align:left; }
+.classbook-level { font-family:"Permanent Marker",system-ui,sans-serif; font-size:17px; }
+.classbook-lesson { line-height:1.45; overflow-wrap:anywhere; white-space:pre-line; font-size:15px; opacity:.65; }
+.classbook-entry.has-lesson .classbook-lesson { opacity:1; font-weight:650; }
+.classbook-pencil { opacity:.65; font-size:20px; }
+.list-type-options:has(input[value="classbook"]) { flex-wrap:wrap; grid-template-columns:repeat(2,minmax(0,1fr)); }
