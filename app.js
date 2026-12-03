@@ -65,6 +65,7 @@ const CRAFTBOOK_STORE = 'Listen. · Werken';
 const isCraftbook = list => list?.store === CRAFTBOOK_STORE;
 const classbookReady = new Set();
 const classbookOpenWeeks = new Map();
+const workClassOpen = new Map();
 let classbookViewedWeek = null;
 const isClassbook = list => list?.store === CLASSBOOK_STORE || isCraftbook(list);
 const isShopping = list => !isTodo(list) && !isDishes(list) && !isClassbook(list);
@@ -303,6 +304,7 @@ function render(){if(draggedItem || tileDrag)return;prepareListAreas();ensureCla
  applyTileEditMode();
  host.querySelectorAll('.list-card').forEach(c=>{const v=typed[c.dataset.list];if(v!=null)c.querySelector('.card-add input').value=v;if(focusList&&c.dataset.list===focusList)c.querySelector('.card-add input').focus();});
  host.querySelectorAll('.list-card').forEach(el=>el.addEventListener('toggle',()=>{const id=el.dataset.list;if(el.open){if(!openedLists.has(id)){openedLists.clear();openedLists.add(id);state.activeId=id;save();window.scrollTo(0,0);}}else openedLists.delete(id);fitListOverview();}));
+ host.querySelectorAll('.work-class').forEach(el=>el.addEventListener('toggle',()=>{workClassOpen.set(el.dataset.classKey,el.open);}));
  host.querySelectorAll('.classbook-week').forEach(el=>el.addEventListener('toggle',()=>{classbookOpenWeeks.set(el.dataset.week,el.open);}));
  host.querySelectorAll('.done-accordion').forEach(el=>el.addEventListener('toggle',()=>{const id=el.closest('.list-card').dataset.list;el.open?shownDone.add(id):shownDone.delete(id);}));
 }
@@ -310,13 +312,113 @@ function render(){if(draggedItem || tileDrag)return;prepareListAreas();ensureCla
 // Weekly classbook slots use the existing item fields, including Firebase and backup.
 // amount stores [format, Monday, level]; done means that a lesson has been entered.
 
+
+function workChildKey(name){return String(name).trim().toLocaleLowerCase('de-AT');}
+function cleanWorkProjects(projects){
+  const seen=new Set();
+  return (Array.isArray(projects)?projects:[]).filter(project=>project && typeof project.id==='string' &&
+    project.id.length<=80 && typeof project.name==='string' && project.name.trim() &&
+    !seen.has(project.id) && seen.add(project.id)).slice(0,200).map(project=>({
+      id:project.id,name:project.name.trim().slice(0,70),
+      completed:[...new Set((Array.isArray(project.completed)?project.completed:[])
+        .filter(name=>typeof name==='string').map(name=>workChildKey(name.slice(0,80))).filter(Boolean))].slice(0,200),
+      createdAt:Number(project.createdAt)||0
+    }));
+}
+function workProjectProgress(group,project){
+  const done=new Set(project.completed);
+  return {done:group.children.filter(name=>done.has(workChildKey(name))).length,total:group.children.length};
+}
+function craftbookClassesHTML(list,entries,current){
+  const groups=workGroupsFor(list);
+  return `<div class="work-classes">${groups.map((group,index)=>{
+    const key=list.id+'|'+group.id,expanded=workClassOpen.get(key)||false;
+    const lessons=entries.filter(entry=>entry.level===group.id);
+    const weeks=[...new Set(lessons.map(entry=>entry.week))];
+    return `<details class="work-class" data-class-key="${esc(key)}" data-color="${['sage','honey','terracotta','petrol','clay','cream'][index%6]}" name="workclasses-${esc(list.id)}" ${expanded?'open':''}><summary><span class="work-class-name">${esc(group.name)}</span><button type="button" class="work-class-edit" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(group.name+' · Klassenname und Kinder bearbeiten')}">✎</button><span class="work-class-count">${group.children.length} Kinder · ${group.projects.length} Werkstücke</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="work-class-body"><div class="work-class-actions"><button class="secondary" type="button" data-workbook-action="group" data-group="${esc(group.id)}">Kinder bearbeiten</button><button class="primary" type="button" data-workbook-action="new-project" data-group="${esc(group.id)}">+ Werkstück</button></div><h3 class="work-section-title">Werkstücke</h3>${group.projects.length?`<div class="work-projects">${group.projects.map(project=>{
+      const progress=workProjectProgress(group,project);
+      return `<button type="button" class="work-project" data-workbook-action="project" data-group="${esc(group.id)}" data-project="${esc(project.id)}"><strong>${esc(project.name)}</strong><span>${progress.done} / ${progress.total} fertig</span><span aria-hidden="true">↗</span></button>`;
+    }).join('')}</div>`:'<p class="info">Lege ein Werkstück an. Darin hakst du jedes Kind ab, das damit fertig ist.</p>'}<h3 class="work-section-title">Wochenprotokoll</h3><div class="classbook-weeks">${weeks.map(week=>{
+      const label=classbookWeekLabel(week),weekKey=key+'|'+week;
+      const open=classbookOpenWeeks.has(weekKey)?classbookOpenWeeks.get(weekKey):week===current;
+      return `<details class="classbook-week" data-week="${esc(weekKey)}" ${open?'open':''}><summary class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${lessons.filter(entry=>entry.week===week).map(({item})=>`<button type="button" class="classbook-entry workbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(group.name+' · '+label.title+' bearbeiten')}"><span class="classbook-lesson">${esc(item.done?item.text:'Werkstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</div></details>`;
+    }).join('')}</div></div></details>`;
+  }).join('')}</div><button type="button" class="secondary wide work-manage" data-workbook-action="groups">Klassen verwalten</button>`;
+}
+function workProjectContext(list,groupId,projectId){
+  const current=state.lists.find(entry=>entry.id===list?.id);
+  if(!current||!isCraftbook(current))return null;
+  const groups=workGroupsFor(current),group=groups.find(entry=>entry.id===groupId);
+  if(!group)return null;
+  const project=projectId?group.projects.find(entry=>entry.id===projectId):null;
+  if(projectId&&!project)return null;
+  return {list:current,groups,group,project};
+}
+function saveWorkProjectContext(context){
+  context.list.workGroups=context.groups;
+  workClassOpen.set(context.list.id+'|'+context.group.id,true);
+  persist();
+}
+function workProjectCreateModal(list,groupId){
+  const context=workProjectContext(list,groupId);
+  if(!context)return;
+  openModal('Neues Werkstück',`<form id="workProjectForm"><label class="field">Werkstück<input name="projectName" maxlength="70" required autofocus placeholder="z. B. Untersetzer"></label><div class="modal-actions"><button class="primary wide" type="submit">Anlegen</button></div></form>`);
+  $('#workProjectForm').onsubmit=event=>{
+    event.preventDefault();
+    const current=workProjectContext(list,groupId);
+    if(!current)return closeModal();
+    const name=event.currentTarget.elements.projectName.value.trim().slice(0,70);
+    if(!name)return;
+    if(current.group.projects.length>=200){alertToast('Maximal 200 Werkstücke pro Klasse');return;}
+    const project={id:uid(),name,completed:[],createdAt:Date.now()};
+    current.group.projects.push(project);saveWorkProjectContext(current);
+    workProjectModal(list,groupId,project.id);
+  };
+}
+function workProjectModal(list,groupId,projectId){
+  const context=workProjectContext(list,groupId,projectId);
+  if(!context)return;
+  const {group,project}=context,progress=workProjectProgress(group,project);
+  openModal(project.name,`<p class="work-project-class">${esc(group.name)}</p><p id="workProjectProgress" class="work-progress" aria-live="polite">${progress.done} / ${progress.total} fertig</p><div id="workProjectChildren" class="work-project-children">${group.children.length?group.children.map(name=>`<label class="work-child"><input type="checkbox" data-child="${esc(workChildKey(name))}" ${project.completed.includes(workChildKey(name))?'checked':''}><span>${esc(name)}</span></label>`).join(''):'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>'}</div><div class="modal-actions"><button class="secondary" id="workProjectRename" type="button">Titel ändern</button><button class="danger" id="workProjectDelete" type="button">Werkstück löschen</button><button class="primary" id="workProjectDone" type="button">Fertig</button></div>`);
+  $('#workProjectChildren').onchange=event=>{
+    const input=event.target;
+    if(!input.matches('input[data-child]'))return;
+    const current=workProjectContext(list,groupId,projectId);
+    if(!current)return closeModal();
+    const key=input.dataset.child;
+    if(!current.group.children.some(name=>workChildKey(name)===key))return;
+    const completed=new Set(current.project.completed);
+    input.checked?completed.add(key):completed.delete(key);
+    current.project.completed=[...completed];saveWorkProjectContext(current);
+    const count=workProjectProgress(current.group,current.project);
+    $('#workProjectProgress').textContent=`${count.done} / ${count.total} fertig`;
+  };
+  $('#workProjectDone').onclick=closeModal;
+  $('#workProjectRename').onclick=()=>{
+    openModal('Werkstück umbenennen',`<form id="workProjectRenameForm"><label class="field">Titel<input name="projectName" required maxlength="70" value="${esc(project.name)}"></label><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button></div></form>`);
+    $('#workProjectRenameForm').onsubmit=event=>{
+      event.preventDefault();const current=workProjectContext(list,groupId,projectId);
+      if(!current)return closeModal();
+      const name=event.currentTarget.elements.projectName.value.trim().slice(0,70);
+      if(!name)return;current.project.name=name;saveWorkProjectContext(current);workProjectModal(list,groupId,projectId);
+    };
+  };
+  $('#workProjectDelete').onclick=async()=>{
+    if(!await confirmDeletion('Werkstück löschen?','Der Fertig-Stand für dieses Werkstück wird gelöscht. Andere Werkstücke bleiben erhalten.'))return;
+    const current=workProjectContext(list,groupId,projectId);
+    if(!current)return closeModal();
+    current.group.projects=current.group.projects.filter(entry=>entry.id!==projectId);
+    saveWorkProjectContext(current);closeModal();
+  };
+}
+
 function cleanWorkGroups(groups) {
   const seen=new Set();
   return (Array.isArray(groups)?groups:[]).filter(group=>group && typeof group.id==='string' &&
     /^wg-[a-zA-Z0-9-]{1,40}$/.test(group.id) && typeof group.name==='string' && group.name.trim() &&
     !seen.has(group.id) && seen.add(group.id)).slice(0,30).map(group=>({
       id:group.id,name:group.name.trim().slice(0,30),
-      children:cleanWorkChildren(group.children)
+      children:cleanWorkChildren(group.children),projects:cleanWorkProjects(group.projects)
     }));
 }
 function cleanWorkChildren(children) {
@@ -351,7 +453,7 @@ function workGroupModal(list,id) {
     if(!state.lists.some(entry=>entry.id===list.id))return closeModal();
     const groups=workGroupsFor(list);
     if(!id && groups.length>=30){alertToast('Maximal 30 Gruppen pro Liste');return;}
-    const entry={id:group?.id || 'wg-'+uid(),name,children:cleanWorkChildren(event.currentTarget.elements.children.value)};
+    const entry={...group,id:group?.id || 'wg-'+uid(),name,children:cleanWorkChildren(event.currentTarget.elements.children.value)};
     const index=groups.findIndex(group=>group.id===id);
     if(index>=0)groups[index]=entry;else groups.push(entry);
     list.workGroups=groups;persist();closeModal();
@@ -425,6 +527,7 @@ function classbookHTML(list) {
     classbookOpenWeeks.clear();
     classbookViewedWeek = current;
   }
+  if(isCraftbook(list))return craftbookClassesHTML(list,entries,current);
   const weeks = [...new Set(entries.map(entry=>entry.week))];
   return `${isCraftbook(list)?`<div class="workbook-tools"><button type="button" class="secondary" data-workbook-action="groups">Klassen & Kinder</button></div>${!workGroupsFor(list).length?'<p class="info">Lege deine Werkgruppen an. Jede Gruppe erhält dann wöchentlich eine eigene Zeile.</p>':''}`:''}<div class="classbook-weeks">${weeks.map(week=>{
     const label=classbookWeekLabel(week);
@@ -1382,7 +1485,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && tileEditing && $('#overlay').hidden) exitTileEditMode();
 });
 $('#closeModal').onclick=closeModal;$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#overlay').hidden)closeModal();});
-$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
+$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){e.preventDefault();const w=workAction.dataset;if(w.workbookAction==='new-project')return workProjectCreateModal(active(),w.group);if(w.workbookAction==='project')return workProjectModal(active(),w.group,w.project);if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
 const cb=e.target.closest('[data-classbook-entry]');if(cb)return classbookEntryModal(cb.dataset.classbookEntry);const item=e.target.closest('[data-act]');if(item){if(item.dataset.act==='toggle')toggleItem(item.dataset.id);if(item.dataset.act==='edit')itemModal(item.dataset.id);return;}const action=e.target.closest('[data-card-action]')?.dataset.cardAction;if(['new-week','reroll-day','save-week','copy-week','share-week','ingredients-week'].includes(action))return weekAction(active(),action,e.target.closest('[data-card-action]'));if(action==='clear-done')return clearDone(active());if(action==='menu')listModal();if(action==='scan')scanModal();if(action==='dictate')dictationModal(card.dataset.list);if(action==='share')pairModal();if(action==='recipe')recipeImportModal();if(action==='copy-gurkerl')copyCurrent();if(action==='export')exportModal();});
 $('#listCards').addEventListener('submit',e=>{if(!e.target.matches('.card-add'))return;e.preventDefault();const id=e.target.closest('.list-card').dataset.list;state.activeId=id;const input=e.target.elements.article;const v=input.value;if(!v.trim())return;input.value='';addItem(v);const fresh=[...$('#listCards').querySelectorAll('.list-card')].find(c=>c.dataset.list===id);fresh.querySelector('input').focus();});
 document.querySelectorAll('[data-list-area]').forEach(button=>{button.onclick=()=>switchArea(button.dataset.listArea);button.onkeydown=event=>{if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();const area=currentArea()==='school'?'private':'school';switchArea(area);document.querySelector(`[data-list-area="${area}"]`).focus();}};});
