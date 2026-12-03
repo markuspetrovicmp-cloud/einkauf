@@ -620,3 +620,9 @@ body {
 @media (prefers-reduced-motion:reduce) { .work-classes-editing > .work-class { animation:none; outline:2px solid var(--forest); outline-offset:2px; } }
 
 .work-class > summary { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+
+.work-child-assignment { display:grid; grid-template-columns:minmax(0,1fr) minmax(110px,1fr); align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--line,#d9decc); }
+.work-child-assignment > span { overflow-wrap:anywhere; font-size:14px; }
+.work-child-assignment input { min-width:0; width:100%; border:1px solid var(--line,#d9decc); border-radius:12px; background:var(--paper,#fffefb); color:var(--ink); padding:11px; font-size:16px; }
+.work-child > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.work-child-group { max-width:42%; overflow-wrap:anywhere; padding:5px 9px; border-radius:10px; background:var(--bg); color:var(--forest); font-size:11px; }

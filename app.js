@@ -388,7 +388,7 @@ function workProjectModal(list,groupId,projectId){
   const context=workProjectContext(list,groupId,projectId);
   if(!context)return;
   const {group,project}=context,progress=workProjectProgress(group,project);
-  openModal(project.name,`<p class="work-project-class">${esc(group.name)}</p><p id="workProjectProgress" class="work-progress" aria-live="polite">${progress.done} / ${progress.total} fertig</p><div id="workProjectChildren" class="work-project-children">${group.children.length?group.children.map(name=>`<label class="work-child"><input type="checkbox" data-child="${esc(workChildKey(name))}" ${project.completed.includes(workChildKey(name))?'checked':''}><span>${esc(name)}</span></label>`).join(''):'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>'}</div><div class="modal-actions"><button class="secondary" id="workProjectRename" type="button">Titel ändern</button><button class="danger" id="workProjectDelete" type="button">Werkstück löschen</button><button class="primary" id="workProjectDone" type="button">Fertig</button></div>`);
+  openModal(project.name,`<p class="work-project-class">${esc(group.name)}</p><p id="workProjectProgress" class="work-progress" aria-live="polite">${progress.done} / ${progress.total} fertig</p><div id="workProjectChildren" class="work-project-children">${group.children.length?group.children.map(name=>`<label class="work-child"><input type="checkbox" data-child="${esc(workChildKey(name))}" ${project.completed.includes(workChildKey(name))?'checked':''}><span>${esc(name)}</span>${Object.hasOwn(group.childGroups,workChildKey(name))?`<small class="work-child-group">${esc(group.childGroups[workChildKey(name)])}</small>`:''}</label>`).join(''):'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>'}</div><div class="modal-actions"><button class="secondary" id="workProjectRename" type="button">Titel ändern</button><button class="danger" id="workProjectDelete" type="button">Werkstück löschen</button><button class="primary" id="workProjectDone" type="button">Fertig</button></div>`);
   $('#workProjectChildren').onchange=event=>{
     const input=event.target;
     if(!input.matches('input[data-child]'))return;
@@ -421,13 +421,25 @@ function workProjectModal(list,groupId,projectId){
   };
 }
 
+
+function cleanWorkChildGroups(assignments,children){
+  const source=assignments && typeof assignments==='object' && !Array.isArray(assignments)?assignments:{};
+  return Object.fromEntries(children.map(name=>{
+    const key=workChildKey(name),value=Object.hasOwn(source,key)?source[key]:'';
+    return [key,typeof value==='string'?value.trim().slice(0,40):''];
+  }).filter(([,value])=>value));
+}
+function workChildGroupsHTML(children,assignments){
+  return children.map(name=>`<label class="work-child-assignment"><span>${esc(name)}</span><input type="text" data-child-group="${esc(workChildKey(name))}" value="${esc(Object.hasOwn(assignments,workChildKey(name))?assignments[workChildKey(name)]:'')}" maxlength="40" list="workChildGroupNames" placeholder="Gruppe (optional)" aria-label="${esc('Gruppe für '+name)}"></label>`).join('');
+}
+
 function cleanWorkGroups(groups) {
   const seen=new Set();
   return (Array.isArray(groups)?groups:[]).filter(group=>group && typeof group.id==='string' &&
     /^wg-[a-zA-Z0-9-]{1,40}$/.test(group.id) && typeof group.name==='string' && group.name.trim() &&
     !seen.has(group.id) && seen.add(group.id)).slice(0,30).map(group=>({
       id:group.id,name:group.name.trim().slice(0,30),
-      children:cleanWorkChildren(group.children),projects:cleanWorkProjects(group.projects),color:['sage','honey','terracotta','petrol','clay','cream'].includes(group.color)?group.color:undefined
+      children:cleanWorkChildren(group.children),childGroups:cleanWorkChildGroups(group.childGroups,cleanWorkChildren(group.children)),projects:cleanWorkProjects(group.projects),color:['sage','honey','terracotta','petrol','clay','cream'].includes(group.color)?group.color:undefined
     }));
 }
 function cleanWorkChildren(children) {
@@ -471,7 +483,24 @@ function workGroupsModal(list) {
 function workGroupModal(list,id) {
   const group=workGroupsFor(list).find(group=>group.id===id);
   if(id && !group)return;
-  openModal(group?'Klasse / Werkgruppe bearbeiten':'Neue Klasse / Werkgruppe',`<form id="workGroupForm"><label class="field">Klassenname / Werkgruppe<input name="groupName" maxlength="30" required autofocus value="${esc(group?.name||'')}" placeholder="z. B. 2a oder 4b · Gruppe 1"></label><label class="field">Kinder · ein Name pro Zeile<textarea name="children" rows="8" maxlength="6500" placeholder="Kind 1&#10;Kind 2">${esc((group?.children||[]).join('\n'))}</textarea></label><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button>${group?'<button type="button" class="danger wide" id="deleteWorkClass">Klasse löschen</button>':''}</div></form>`);
+  openModal(group?'Klasse / Werkgruppe bearbeiten':'Neue Klasse / Werkgruppe',`<form id="workGroupForm"><label class="field">Klassenname / Werkgruppe<input name="groupName" maxlength="30" required autofocus value="${esc(group?.name||'')}" placeholder="z. B. 2a oder 4b · Gruppe 1"></label><label class="field">Kinder · ein Name pro Zeile<textarea name="children" rows="8" maxlength="6500" placeholder="Kind 1&#10;Kind 2">${esc((group?.children||[]).join('\n'))}</textarea></label><h3 class="work-section-title">Gruppen der Kinder</h3><div id="workChildGroups">${workChildGroupsHTML(group?.children||[],group?.childGroups||{})}</div><datalist id="workChildGroupNames"></datalist><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button>${group?'<button type="button" class="danger wide" id="deleteWorkClass">Klasse löschen</button>':''}</div></form>`);
+  const draftGroups=new Map(Object.entries(group?.childGroups||{}));
+  const collectGroups=()=>{
+    for(const input of ($('#workChildGroups').querySelectorAll?.('input[data-child-group]')||[]))draftGroups.set(input.dataset.childGroup,input.value.trim().slice(0,40));
+    return Object.fromEntries(draftGroups);
+  };
+  const updateSuggestions=()=>{
+    collectGroups();
+    const names=[...new Set([...draftGroups.values()].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de-AT'));
+    $('#workChildGroupNames').innerHTML=names.map(name=>`<option value="${esc(name)}"></option>`).join('');
+  };
+  $('#workChildGroups').oninput=updateSuggestions;
+  updateSuggestions();
+  const childrenInput=$('#workGroupForm').elements?.children;
+  if(childrenInput)childrenInput.oninput=()=>{
+    const assignments=collectGroups(),children=cleanWorkChildren(childrenInput.value);
+    $('#workChildGroups').innerHTML=workChildGroupsHTML(children,assignments);updateSuggestions();
+  };
   if(group)$('#deleteWorkClass').onclick=()=>deleteWorkClass(list,group.id);
   $('#workGroupForm').onsubmit=event=>{
     event.preventDefault();
@@ -480,7 +509,8 @@ function workGroupModal(list,id) {
     if(!state.lists.some(entry=>entry.id===list.id))return closeModal();
     const groups=workGroupsFor(list);
     if(!id && groups.length>=30){alertToast('Maximal 30 Gruppen pro Liste');return;}
-    const entry={...group,id:group?.id || 'wg-'+uid(),name,children:cleanWorkChildren(event.currentTarget.elements.children.value)};
+    const children=cleanWorkChildren(event.currentTarget.elements.children.value);
+    const entry={...group,id:group?.id || 'wg-'+uid(),name,children,childGroups:cleanWorkChildGroups(collectGroups(),children)};
     const index=groups.findIndex(group=>group.id===id);
     if(index>=0)groups[index]=entry;else groups.push(entry);
     list.workGroups=groups;persist();closeModal();
