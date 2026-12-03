@@ -2,14 +2,14 @@ const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync(__dirname+'/../app.js','utf8');let id=0,modal='',title='',saves=0;
 const controls={};const dummy={hidden:true,textContent:'',setAttribute(){},querySelectorAll:()=>[],classList:{toggle(){},contains:()=>true},addEventListener(){}};
 const ctx={state:{area:'private',lists:[{id:'p',name:'Einkauf',store:'Hofer'},{id:'t',name:'Schulaufgaben',store:'Listen. · To-do',area:'school'},{id:'s',name:'Turnen',store:'Listen. · Klassenbuch'},{id:'w',name:'Werken',store:'Listen. · Werken',workGroups:[{id:'wg-original',name:'2a',children:['Beispielkind']}]}],items:[],pending:[]},isClassbook:l=>['Listen. · Klassenbuch','Listen. · Werken'].includes(l?.store),isCraftbook:l=>l?.store==='Listen. · Werken',LIST_COLORS:new Map([['sage','Salbei']]),listColor:()=> 'sage',save:()=>saves++,uid:()=>String(++id),workGroupsFor:l=>l.workGroups||[],document:{querySelectorAll:()=>[]},$:sel=>controls[sel]||dummy,window:{scrollTo(){}},tileEditing:false,closeModal(){},cancelItemPress(){},openedLists:new Set(),render(){},fitListOverview(){},persist(){},esc:s=>s,colorField:()=>'',storeOptions:()=>'',openModal:(t,h)=>{title=t;modal=h},TODO_STORE:'Listen. · To-do',DISH_STORE:'Listen. · Gerichte',CLASSBOOK_STORE:'Listen. · Klassenbuch',CRAFTBOOK_STORE:'Listen. · Werken',alertToast(){},workGroupsModal(){}};
-ctx.workClassEditing=null;ctx.workClassDrag=null;vm.createContext(ctx);const run=code=>vm.runInContext(code,ctx);
+ctx.workClassEditing=null;ctx.workClassDrag=null;ctx.isGroupbook=l=>l?.store==='Listen. · Gruppenbuch';vm.createContext(ctx);const run=code=>vm.runInContext(code,ctx);
 vm.runInContext(src.slice(src.indexOf('function currentArea('),src.indexOf('function render()')),ctx);
 vm.runInContext(src.slice(src.indexOf('function active()'),src.indexOf('function listItems(')),ctx);
 vm.runInContext(src.slice(src.indexOf('function createList('),src.indexOf('function itemModal(')),ctx);
 run('prepareListAreas()');assert.deepEqual(ctx.state.lists.map(l=>l.area),['private','school','school','school']);assert.equal(run('areaLists().length'),1);assert.equal(run('active().id'),'p');
 run("switchArea('school')");assert.equal(run('currentArea()'),'school');assert.equal(run('areaLists().length'),3);assert.equal(run('active().id'),'t');assert.equal(ctx.openedLists.size,0);
 const form={elements:{listType:{value:'classbook'},listColor:{value:'sage'},name:{}},addEventListener(){}};controls['#listForm']=form;controls['#newStore']={value:'Hofer'};controls['#customStoreLabel']=dummy;
-run('newListModal()');assert.equal(title,'Neue Schulliste');assert(modal.includes('>Turnen<'));assert(modal.includes('>Werken<'));assert(modal.includes('>To-do<'));assert(!modal.includes('value="shopping"'));assert(!modal.includes('value="dishes"'));
+run('newListModal()');assert.equal(title,'Neue Schulliste');assert(modal.includes('>Turnen<'));assert(modal.includes('>Werken<'));assert(modal.includes('>Gruppenbuch<'));assert(modal.includes('>To-do<'));assert(!modal.includes('value="shopping"'));assert(!modal.includes('value="dishes"'));
 run("switchArea('private')");form.elements.listType.value='shopping';run('newListModal()');assert(modal.includes('>Einkauf<'));assert(!modal.includes('value="classbook"'));assert(!modal.includes('value="craftbook"'));
 const previous=ctx.state.lists.length;form.elements.listType.value='classbook';form.onsubmit({preventDefault(){},currentTarget:form});assert.equal(ctx.state.lists.length,previous);
 run("switchArea('school');createList('Aufgaben',TODO_STORE,'sage')");assert.equal(ctx.state.lists.at(-1).area,'school');assert.equal(run('active().name'),'Aufgaben');
@@ -17,3 +17,4 @@ const craft=ctx.state.lists.find(l=>l.id==='w');ctx.work=craft;assert.equal(run(
 ctx.state={area:'school',lists:[{id:'only-private',store:'Hofer'}],items:[],pending:[]};run('updateAreaTabs()');assert.equal(run('areaLists().length'),0);assert.equal(run('active()'),undefined);assert.equal(ctx.state.lists.length,1);
 assert(src.includes('area:listArea(x)'));assert(src.includes('area:listArea(source)'));
 console.log('PASS: area migration/filtering; tab switch/empty school; allowed creation types; school to-dos; six editable classes preserving children; restore/clone area fields');
+

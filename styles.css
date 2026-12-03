@@ -626,3 +626,15 @@ body {
 .work-child-assignment input { min-width:0; width:100%; border:1px solid var(--line,#d9decc); border-radius:12px; background:var(--paper,#fffefb); color:var(--ink); padding:11px; font-size:16px; }
 .work-child > span { flex:1; min-width:0; overflow-wrap:anywhere; }
 .work-child-group { max-width:42%; overflow-wrap:anywhere; padding:5px 9px; border-radius:10px; background:var(--bg); color:var(--forest); font-size:11px; }
+
+
+.groupbook-actions { display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; }
+.groupbook-title { font-weight:700; }
+.groupbook-children { padding-left:22px; line-height:1.75; }
+.groupbook-notes { white-space:pre-line; line-height:1.6; font-size:14px; }
+.participation-row { display:flex; gap:12px; align-items:center; min-height:58px; border-bottom:1px solid var(--line,#d9decc); padding:7px 0; }
+.participation-row > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.participation-row small { display:block; font-size:11px; opacity:.7; margin-top:3px; }
+.participation-plus { width:44px; height:44px; border-radius:12px; border:1.5px solid var(--forest); background:transparent; color:var(--forest); font-size:26px; }
+.participation-plus[aria-pressed="true"] { background:var(--forest); color:white; }
+.list-type-options:has(input[value="groupbook"]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
