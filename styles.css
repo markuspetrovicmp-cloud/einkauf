@@ -605,3 +605,18 @@ body {
 .workgroup-manage-row .workgroup-choice { flex:1; min-width:0; }
 .workgroup-delete { display:grid; place-items:center; flex:0 0 48px; padding:12px; }
 .workgroup-delete svg { width:22px; height:22px; }
+
+.work-sort-toolbar { display:flex; justify-content:flex-end; padding:4px 0 10px; }
+.work-sort-toolbar .new-list-button { font-family:"Permanent Marker",system-ui,sans-serif; }
+.work-classes-editing > .work-class { animation:tile-wiggle .26s ease-in-out infinite alternate; overflow:visible; }
+.work-classes-editing > .work-class:nth-child(even) { animation-direction:alternate-reverse; }
+.work-classes-editing > .work-class > summary { touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; }
+.work-classes-editing .card-chevron { visibility:hidden; }
+.work-class-trash { display:grid; place-items:center; width:40px; height:40px; padding:9px; border-radius:50%; }
+.work-class-trash svg { width:22px; height:22px; }
+.work-classes-editing > .work-class-source { opacity:.3; animation:none; }
+.work-classes-editing > .work-class-drop { outline:3px dashed var(--forest); outline-offset:3px; }
+.work-class-ghost { z-index:80; pointer-events:none; box-shadow:0 12px 30px #0004; }
+@media (prefers-reduced-motion:reduce) { .work-classes-editing > .work-class { animation:none; outline:2px solid var(--forest); outline-offset:2px; } }
+
+.work-class > summary { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }

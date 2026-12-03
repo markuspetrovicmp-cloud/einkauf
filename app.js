@@ -66,6 +66,10 @@ const isCraftbook = list => list?.store === CRAFTBOOK_STORE;
 const classbookReady = new Set();
 const classbookOpenWeeks = new Map();
 const workClassOpen = new Map();
+let workClassEditing = null;
+let workClassDrag = null;
+let workClassPress = null;
+let workClassDragFrame;
 let classbookViewedWeek = null;
 const isClassbook = list => list?.store === CLASSBOOK_STORE || isCraftbook(list);
 const isShopping = list => !isTodo(list) && !isDishes(list) && !isClassbook(list);
@@ -282,6 +286,7 @@ function updateAreaTabs(){
 }
 function switchArea(area){
   if(!['private','school'].includes(area)||area===currentArea())return;
+  if(workClassEditing)finishWorkClassEdit();
   if(tileEditing)exitTileEditMode();
   closeModal();cancelItemPress();openedLists.clear();
   state.area=area;state.activeId=areaLists()[0]?.id||null;
@@ -301,11 +306,11 @@ function ensureSixWorkClasses(list){
   list.workGroups=groups;return true;
 }
 
-function render(){if(draggedItem || tileDrag)return;prepareListAreas();ensureClassbookWeeks();updateAreaTabs();
+function render(){if(draggedItem || tileDrag || workClassDrag)return;if(workClassEditing && !openedLists.has(workClassEditing))workClassEditing=null;prepareListAreas();ensureClassbookWeeks();updateAreaTabs();
  const host=$('#listCards');const typed={};host.querySelectorAll('.card-add input').forEach(i=>{if(i.value)typed[i.closest('.list-card').dataset.list]=i.value;});const focusList=document.activeElement?.closest?.('.card-add')?.closest('.list-card')?.dataset.list;host.innerHTML=areaLists().map(l=>{const all=listItems(l.id),todo=all.filter(x=>!x.done),done=all.filter(x=>x.done);return `<details name="einkauf-lists" class="list-card" data-kind="${isClassbook(l)?'classbook':isDishes(l)?'dishes':isTodo(l)?'todo':'shopping'}" data-color="${listColor(l)}" data-list="${esc(l.id)}" ${openedLists.has(l.id)?'open':''}><summary><span class="list-name">${esc(l.name)}</span><span class="open-count">${isCraftbook(l)?workGroupsFor(l).length+' Klassen':isClassbook(l)?'GS1 · GS2':isDishes(l)?all.length+' Gerichte':todo.length+' offen'}</span><span class="card-chevron" aria-hidden="true"></span><button type="button" class="list-trash" data-card-action="delete-list" aria-label="Liste entfernen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button></summary><div class="card-top"><div class="card-meta"><span>${esc(l.sharedId?(cloudUser?(navigator.onLine?'Gemeinsam · verbunden':'Gemeinsam · offline'):'Gemeinsam · Anmeldung nötig'):'Privat · auf diesem Gerät')}</span><button data-card-action="menu" aria-label="Liste verwalten">⋯</button></div><div class="card-actions" ${!isShopping(l)?'hidden':''}><button data-card-action="scan">Zettel importieren</button><button class="gurkerl-copy" data-card-action="copy-gurkerl" ${todo.length ? '' : 'disabled'}>Für Gurkerl kopieren</button></div></div><div class="card-body">${isClassbook(l)?classbookHTML(l):`<form class="card-add"><input name="article" aria-label="${isDishes(l)?'Gericht':isTodo(l)?'Aufgabe':'Artikel'} für ${esc(l.name)}" placeholder="${isDishes(l)?'Gericht hinzufügen':isTodo(l)?'Aufgabe hinzufügen':'z. B. 500g Tofu'}" maxlength="140" autocomplete="off"><button class="dictation-mic" data-card-action="dictate" aria-label="Eintrag diktieren" type="button"><span aria-hidden="true">🎙</span></button><button aria-label="Eintrag hinzufügen" type="submit">+</button></form><div class="items">${isShopping(l)?departmentHTML(todo):(isDishes(l)?all:todo).map(item=>itemHTML(item,isDishes(l))).join('')}</div>${(isDishes(l)?!all.length:!todo.length)?`<p class="empty">${done.length?'Alles erledigt.':'Deine Liste ist noch leer.'}</p>`:''}${!isDishes(l)&&done.length?`<details class="done-accordion" ${shownDone.has(l.id)?'open':''}><summary>Erledigt · ${done.length}<span class="card-chevron" aria-hidden="true"></span></summary><div class="items done-items">${done.map(item=>itemHTML(item)).join('')}</div><button type="button" class="danger wide clear-done" data-card-action="clear-done">Erledigte löschen</button></details>`:''}${isDishes(l)?weekPlanHTML(l):''}<div class="card-secondary" ${isDishes(l)?'hidden':''}><button data-card-action="recipe">Aus Rezept</button><button data-card-action="share">Teilen</button><button data-card-action="export">Weitere Exporte</button></div>`}</div></details>`;}).join('');
  applyTileEditMode();
  host.querySelectorAll('.list-card').forEach(c=>{const v=typed[c.dataset.list];if(v!=null)c.querySelector('.card-add input').value=v;if(focusList&&c.dataset.list===focusList)c.querySelector('.card-add input').focus();});
- host.querySelectorAll('.list-card').forEach(el=>el.addEventListener('toggle',()=>{const id=el.dataset.list;if(el.open){if(!openedLists.has(id)){openedLists.clear();openedLists.add(id);state.activeId=id;save();window.scrollTo(0,0);}}else openedLists.delete(id);fitListOverview();}));
+ host.querySelectorAll('.list-card').forEach(el=>el.addEventListener('toggle',()=>{if(!el.isConnected)return;const id=el.dataset.list;if(el.open){if(!openedLists.has(id)){openedLists.clear();openedLists.add(id);state.activeId=id;save();window.scrollTo(0,0);}}else openedLists.delete(id);fitListOverview();if(workClassEditing && !openedLists.has(workClassEditing))finishWorkClassEdit();}));
  host.querySelectorAll('.work-class').forEach(el=>el.addEventListener('toggle',()=>{workClassOpen.set(el.dataset.classKey,el.open);}));
  host.querySelectorAll('.classbook-week').forEach(el=>el.addEventListener('toggle',()=>{classbookOpenWeeks.set(el.dataset.week,el.open);}));
  host.querySelectorAll('.done-accordion').forEach(el=>el.addEventListener('toggle',()=>{const id=el.closest('.list-card').dataset.list;el.open?shownDone.add(id):shownDone.delete(id);}));
@@ -331,13 +336,15 @@ function workProjectProgress(group,project){
   const done=new Set(project.completed);
   return {done:group.children.filter(name=>done.has(workChildKey(name))).length,total:group.children.length};
 }
+function workClassColor(group,index){return group.color || ['sage','honey','terracotta','petrol','clay','cream'][index%6];}
 function craftbookClassesHTML(list,entries,current){
   const groups=workGroupsFor(list);
-  return `<div class="work-classes">${groups.map((group,index)=>{
-    const key=list.id+'|'+group.id,expanded=workClassOpen.get(key)||false;
+  const editing=workClassEditing===list.id;
+  return `${editing?'<div class="work-sort-toolbar"><button type="button" class="new-list-button" data-workbook-action="classes-done">Fertig</button></div>':''}<div class="work-classes ${editing?'work-classes-editing':''}">${groups.map((group,index)=>{
+    const key=list.id+'|'+group.id,expanded=!editing && (workClassOpen.get(key)||false);
     const lessons=entries.filter(entry=>entry.level===group.id);
     const weeks=[...new Set(lessons.map(entry=>entry.week))];
-    return `<details class="work-class" data-class-key="${esc(key)}" data-color="${['sage','honey','terracotta','petrol','clay','cream'][index%6]}" name="workclasses-${esc(list.id)}" ${expanded?'open':''}><summary><span class="work-class-name">${esc(group.name)}</span><button type="button" class="work-class-edit" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(group.name+' · Klassenname und Kinder bearbeiten')}">✎</button><span class="work-class-count">${group.children.length} Kinder · ${group.projects.length} Werkstücke</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="work-class-body"><div class="work-class-actions"><button class="secondary" type="button" data-workbook-action="group" data-group="${esc(group.id)}">Kinder bearbeiten</button><button class="primary" type="button" data-workbook-action="new-project" data-group="${esc(group.id)}">+ Werkstück</button></div><h3 class="work-section-title">Werkstücke</h3>${group.projects.length?`<div class="work-projects">${group.projects.map(project=>{
+    return `<details class="work-class" data-group-id="${esc(group.id)}" data-class-key="${esc(key)}" data-color="${workClassColor(group,index)}" name="workclasses-${esc(list.id)}" ${expanded?'open':''}><summary><span class="work-class-name">${esc(group.name)}</span>${editing?`<button type="button" class="danger work-class-trash" data-workbook-action="delete-class" data-group="${esc(group.id)}" aria-label="${esc(group.name+' löschen')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button>`:`<button type="button" class="work-class-edit" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(group.name+' · Klassenname und Kinder bearbeiten')}">✎</button>`}<span class="work-class-count">${group.children.length} Kinder · ${group.projects.length} Werkstücke</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="work-class-body"><div class="work-class-actions"><button class="secondary" type="button" data-workbook-action="group" data-group="${esc(group.id)}">Kinder bearbeiten</button><button class="primary" type="button" data-workbook-action="new-project" data-group="${esc(group.id)}">+ Werkstück</button></div><h3 class="work-section-title">Werkstücke</h3>${group.projects.length?`<div class="work-projects">${group.projects.map(project=>{
       const progress=workProjectProgress(group,project);
       return `<button type="button" class="work-project" data-workbook-action="project" data-group="${esc(group.id)}" data-project="${esc(project.id)}"><strong>${esc(project.name)}</strong><span>${progress.done} / ${progress.total} fertig</span><span aria-hidden="true">↗</span></button>`;
     }).join('')}</div>`:'<p class="info">Lege ein Werkstück an. Darin hakst du jedes Kind ab, das damit fertig ist.</p>'}<h3 class="work-section-title">Wochenprotokoll</h3><div class="classbook-weeks">${weeks.map(week=>{
@@ -420,7 +427,7 @@ function cleanWorkGroups(groups) {
     /^wg-[a-zA-Z0-9-]{1,40}$/.test(group.id) && typeof group.name==='string' && group.name.trim() &&
     !seen.has(group.id) && seen.add(group.id)).slice(0,30).map(group=>({
       id:group.id,name:group.name.trim().slice(0,30),
-      children:cleanWorkChildren(group.children),projects:cleanWorkProjects(group.projects)
+      children:cleanWorkChildren(group.children),projects:cleanWorkProjects(group.projects),color:['sage','honey','terracotta','petrol','clay','cream'].includes(group.color)?group.color:undefined
     }));
 }
 function cleanWorkChildren(children) {
@@ -588,7 +595,7 @@ function classbookMenu(list) {
   $('#deleteClassbook').onclick=()=>removeList(list);
 }
 function refreshClassbookWeek() {
-  if (document.hidden || draggedItem || tileDrag) return;
+  if (document.hidden || draggedItem || tileDrag || workClassDrag) return;
   if (ensureClassbookWeeks()) {render();fitListOverview();}
 }
 window.addEventListener('focus',refreshClassbookWeek);
@@ -1351,7 +1358,7 @@ window.addEventListener('blur', () => { listSwipe = null; });
 let listTouchSwipe = null;
 listCards.addEventListener('touchstart', event => {
   listTouchSwipe = null;
-  if (event.touches.length !== 1 || tileEditing || draggedItem ||
+  if (event.touches.length !== 1 || tileEditing || workClassEditing || draggedItem ||
       !$('#overlay').hidden || event.target.closest('input,textarea,select,.item-grip')) return;
   const card = event.target.closest('.list-card[open]');
   if (!card) return;
@@ -1364,7 +1371,7 @@ listCards.addEventListener('touchstart', event => {
 listCards.addEventListener('touchmove', event => {
   const swipe = listTouchSwipe;
   if (!swipe) return;
-  if (event.touches.length !== 1 || tileEditing || draggedItem || !$('#overlay').hidden) {
+  if (event.touches.length !== 1 || tileEditing || workClassEditing || draggedItem || !$('#overlay').hidden) {
     listTouchSwipe = null; return;
   }
   const touch = [...event.touches].find(t => t.identifier === swipe.id);
@@ -1385,7 +1392,7 @@ listCards.addEventListener('touchend', event => {
   const touch = [...event.changedTouches].find(t => t.identifier === swipe.id);
   if (!touch) return;
   listTouchSwipe = null;
-  if (!swipe.down || tileEditing || draggedItem || !$('#overlay').hidden) return;
+  if (!swipe.down || tileEditing || workClassEditing || draggedItem || !$('#overlay').hidden) return;
   suppressTileClickUntil = Date.now() + 500;
   const dx = Math.abs(touch.clientX - swipe.x), dy = touch.clientY - swipe.y;
   if (dy < 64 || dy < dx * 1.5 || !swipe.card.isConnected) return;
@@ -1396,6 +1403,102 @@ listCards.addEventListener('touchend', event => {
 }, {passive:true});
 listCards.addEventListener('touchcancel', () => { listTouchSwipe = null; });
 window.addEventListener('blur', () => { listTouchSwipe = null; });
+
+
+// Sorting class boxes is independent from sorting whole lists and individual entries.
+function cancelWorkClassPress(){clearTimeout(workClassPress?.timer);workClassPress=null;}
+function startWorkClassEdit(listId){
+  const list=state.lists.find(entry=>entry.id===listId);if(!isCraftbook(list))return;
+  list.workGroups=workGroupsFor(list).map((group,index)=>({...group,color:workClassColor(group,index)}));save();
+  cancelWorkClassPress();cancelItemPress();listTouchSwipe=null;listSwipe=null;
+  workClassEditing=listId;suppressTileClickUntil=Date.now()+650;
+  for(const key of workClassOpen.keys())if(key.startsWith(listId+'|'))workClassOpen.delete(key);
+  render();navigator.vibrate?.(25);
+}
+function finishWorkClassEdit(){
+  if(workClassDrag)finishWorkClassDrag({pointerId:workClassDrag.pointerId,type:'pointercancel'});
+  cancelWorkClassPress();workClassEditing=null;render();
+}
+function reorderWorkClasses(listId,sourceId,targetId){
+  const list=state.lists.find(entry=>entry.id===listId);
+  if(!isCraftbook(list))return false;
+  const groups=workGroupsFor(list),from=groups.findIndex(group=>group.id===sourceId),to=groups.findIndex(group=>group.id===targetId);
+  if(from<0||to<0||from===to)return false;
+  const [group]=groups.splice(from,1);groups.splice(to,0,group);list.workGroups=groups;save();return true;
+}
+function updateWorkClassTarget(){
+  const drag=workClassDrag;if(!drag)return;
+  drag.target?.classList.remove('work-class-drop');
+  const target=document.elementFromPoint(drag.x,drag.y)?.closest('.work-class');
+  drag.target=target && target!==drag.card && target.parentElement===drag.card.parentElement?target:null;
+  drag.target?.classList.add('work-class-drop');
+}
+function workClassDragTick(){
+  if(!workClassDrag)return;
+  if(workClassDrag.y<100)window.scrollBy(0,-8);
+  else if(workClassDrag.y>innerHeight-65)window.scrollBy(0,8);
+  updateWorkClassTarget();workClassDragFrame=requestAnimationFrame(workClassDragTick);
+}
+function beginWorkClassDrag(card,event){
+  const rect=card.getBoundingClientRect(),ghost=card.cloneNode(true);
+  ghost.className='work-class work-class-ghost';ghost.setAttribute('aria-hidden','true');
+  ghost.style.cssText=`position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+  document.body.append(ghost);card.classList.add('work-class-source');
+  workClassDrag={card,ghost,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,target:null};
+  listCards.setPointerCapture(event.pointerId);workClassDragFrame=requestAnimationFrame(workClassDragTick);
+}
+listCards.addEventListener('touchmove',event=>{
+  if(workClassDrag && event.cancelable)event.preventDefault();
+},{passive:false});
+function finishWorkClassDrag(event){
+  const drag=workClassDrag;if(!drag || drag.pointerId!==event.pointerId)return;
+  cancelAnimationFrame(workClassDragFrame);
+  if(event.type==='pointerup' && drag.target)reorderWorkClasses(workClassEditing,drag.card.dataset.groupId,drag.target.dataset.groupId);
+  workClassDrag=null;drag.ghost.remove();
+  if(listCards.hasPointerCapture(event.pointerId))listCards.releasePointerCapture(event.pointerId);
+  suppressTileClickUntil=Date.now()+400;render();
+}
+listCards.addEventListener('pointerdown',event=>{
+  if(!event.isPrimary||event.button!==0||event.target.closest('button'))return;
+  const summary=event.target.closest('.work-class > summary');if(!summary)return;
+  const card=summary.closest('.work-class'),listId=card.closest('.list-card').dataset.list;
+  cancelWorkClassPress();
+  if(workClassEditing===listId){event.preventDefault();beginWorkClassDrag(card,event);return;}
+  const timer=setTimeout(()=>{
+    if(!summary.isConnected || !$('#overlay').hidden)return;
+    const groupId=card.dataset.groupId;startWorkClassEdit(listId);
+    const fresh=[...listCards.querySelectorAll('.work-class')].find(entry=>entry.dataset.groupId===groupId);
+    if(fresh)beginWorkClassDrag(fresh,event);
+  },500);
+  workClassPress={pointerId:event.pointerId,x:event.clientX,y:event.clientY,timer};
+});
+window.addEventListener('pointermove',event=>{
+  if(workClassPress?.pointerId===event.pointerId && Math.hypot(event.clientX-workClassPress.x,event.clientY-workClassPress.y)>10)cancelWorkClassPress();
+  const drag=workClassDrag;if(!drag||drag.pointerId!==event.pointerId)return;
+  event.preventDefault();drag.x=event.clientX;drag.y=event.clientY;
+  drag.ghost.style.transform=`translate(${drag.x-drag.startX}px,${drag.y-drag.startY}px) scale(1.04)`;updateWorkClassTarget();
+},{passive:false});
+for(const type of ['pointerup','pointercancel'])window.addEventListener(type,event=>{
+  if(workClassPress?.pointerId===event.pointerId)cancelWorkClassPress();finishWorkClassDrag(event);
+});
+window.addEventListener('blur',()=>{cancelWorkClassPress();if(workClassDrag)finishWorkClassDrag({pointerId:workClassDrag.pointerId,type:'pointercancel'});});
+listCards.addEventListener('contextmenu',event=>{if(event.target.closest('.work-class > summary') && (workClassPress||workClassEditing))event.preventDefault();});
+listCards.addEventListener('click',event=>{
+  if(!workClassEditing)return;
+  const card=event.target.closest('.work-class');if(!card)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(Date.now()<suppressTileClickUntil)return;
+  const button=event.target.closest('[data-workbook-action="delete-class"]');
+  if(button){const list=state.lists.find(entry=>entry.id===workClassEditing);if(list)deleteWorkClass(list,button.dataset.group);}
+},true);
+listCards.addEventListener('keydown',event=>{
+  if(!workClassEditing || !event.target.matches('.work-class > summary'))return;
+  const offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key];if(!offset)return;
+  event.preventDefault();const list=state.lists.find(entry=>entry.id===workClassEditing),groups=workGroupsFor(list);
+  const id=event.target.closest('.work-class').dataset.groupId,index=groups.findIndex(group=>group.id===id),target=groups[index+offset];
+  if(target && reorderWorkClasses(list.id,id,target.id)){render();[...listCards.querySelectorAll('.work-class')].find(card=>card.dataset.groupId===id)?.querySelector('summary').focus();}
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape' && workClassEditing && $('#overlay').hidden)finishWorkClassEdit();});
 
 // Tile editing stays separate from dragging individual entries.
 const finishTilesButton = document.createElement('button');
@@ -1413,6 +1516,7 @@ function applyTileEditMode() {
   listCards.querySelectorAll('.list-trash').forEach(button => button.hidden = !tileEditing);
 }
 function enterTileEditMode() {
+  if(workClassEditing)finishWorkClassEdit();
   state.lists.forEach((list,index) => { if (!LIST_COLORS.has(list.color)) list.color = listColor(list,index); });
   save();
   tileEditing = true;
@@ -1505,7 +1609,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && tileEditing && $('#overlay').hidden) exitTileEditMode();
 });
 $('#closeModal').onclick=closeModal;$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#overlay').hidden)closeModal();});
-$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){e.preventDefault();const w=workAction.dataset;if(w.workbookAction==='new-project')return workProjectCreateModal(active(),w.group);if(w.workbookAction==='project')return workProjectModal(active(),w.group,w.project);if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
+$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){e.preventDefault();const w=workAction.dataset;if(w.workbookAction==='classes-done')return finishWorkClassEdit();if(w.workbookAction==='new-project')return workProjectCreateModal(active(),w.group);if(w.workbookAction==='project')return workProjectModal(active(),w.group,w.project);if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
 const cb=e.target.closest('[data-classbook-entry]');if(cb)return classbookEntryModal(cb.dataset.classbookEntry);const item=e.target.closest('[data-act]');if(item){if(item.dataset.act==='toggle')toggleItem(item.dataset.id);if(item.dataset.act==='edit')itemModal(item.dataset.id);return;}const action=e.target.closest('[data-card-action]')?.dataset.cardAction;if(['new-week','reroll-day','save-week','copy-week','share-week','ingredients-week'].includes(action))return weekAction(active(),action,e.target.closest('[data-card-action]'));if(action==='clear-done')return clearDone(active());if(action==='menu')listModal();if(action==='scan')scanModal();if(action==='dictate')dictationModal(card.dataset.list);if(action==='share')pairModal();if(action==='recipe')recipeImportModal();if(action==='copy-gurkerl')copyCurrent();if(action==='export')exportModal();});
 $('#listCards').addEventListener('submit',e=>{if(!e.target.matches('.card-add'))return;e.preventDefault();const id=e.target.closest('.list-card').dataset.list;state.activeId=id;const input=e.target.elements.article;const v=input.value;if(!v.trim())return;input.value='';addItem(v);const fresh=[...$('#listCards').querySelectorAll('.list-card')].find(c=>c.dataset.list===id);fresh.querySelector('input').focus();});
 document.querySelectorAll('[data-list-area]').forEach(button=>{button.onclick=()=>switchArea(button.dataset.listArea);button.onkeydown=event=>{if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();const area=currentArea()==='school'?'private':'school';switchArea(area);document.querySelector(`[data-list-area="${area}"]`).focus();}};});
@@ -1513,7 +1617,7 @@ $('#newListBtn').onclick=newListModal;$('#settingsBtn').onclick=settingsModal;
 $('#scanFile').onchange=e=>{handleImage(e.target.files?.[0]);e.target.value='';};$('#backupFile').onchange=e=>{restore(e.target.files?.[0]);e.target.value='';};
 if(window.AndroidEinkauf && 'serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});}else if('serviceWorker' in navigator && location.protocol.startsWith('http')){navigator.serviceWorker.register('./sw.js').catch(console.warn);}
 window.addEventListener('online',()=>{if(firebaseReady){flushPending();render();}else if(cloud&&window.firebase&&firebase.auth().currentUser)applyUser(firebase.auth().currentUser);else if(!firebaseBusy&&window.WOHIN_FIREBASE_CONFIG)initFirebase();});window.addEventListener('offline',render);
-window.einkaufAndroidBack=()=>{const deletion=$('.delete-dialog[open]');if(deletion){deletion.close('cancel');return true;}if(tileEditing){exitTileEditMode();return true;}if(!$('#overlay').hidden){closeModal();return true;}return false;};
+window.einkaufAndroidBack=()=>{const deletion=$('.delete-dialog[open]');if(deletion){deletion.close('cancel');return true;}if(workClassEditing){finishWorkClassEdit();return true;}if(tileEditing){exitTileEditMode();return true;}if(!$('#overlay').hidden){closeModal();return true;}return false;};
 window.addEventListener('resize', fitListOverview);
 render();initFirebase();
 })();
