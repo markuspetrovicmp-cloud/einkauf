@@ -288,8 +288,10 @@ function switchArea(area){
   save();render();fitListOverview();window.scrollTo(0,0);
 }
 function ensureSixWorkClasses(list){
+  if(list.workClassesInitialized===true)return false;
+  list.workClassesInitialized=true;
   const groups=workGroupsFor(list);
-  if(groups.length>=6)return false;
+  if(groups.length>=6)return true;
   const names=new Set(groups.map(group=>group.name));
   for(let n=1;groups.length<6;n++){
     const name='Klasse '+n;
@@ -437,15 +439,33 @@ function classbookRowHTML(list,{item,level},label) {
   const row=`<button type="button" class="classbook-entry ${craft?'workbook-entry':''} ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(name+' · '+label.title+' bearbeiten')}">${craft?'':`<span class="classbook-level">${esc(name)}</span>`}<span class="classbook-lesson">${esc(item.done?item.text:craft?'Werkstunde eintragen …':'Turnstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`;
   return craft?`<div class="workbook-row">${group?`<button type="button" class="workbook-title" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(name+' · Klassenname und Kinder bearbeiten')}"><span>${esc(name)}</span><span aria-hidden="true">✎</span></button>`:''}${row}${group?`<button type="button" class="workbook-people" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc('Kinder in '+name+' anzeigen und bearbeiten')}">${group.children.length} Kinder</button>`:''}</div>`:row;
 }
+async function deleteWorkClass(list,groupId){
+  const current=state.lists.find(entry=>entry.id===list?.id);
+  const group=current && workGroupsFor(current).find(entry=>entry.id===groupId);
+  if(!group || !isCraftbook(current))return false;
+  if(!await confirmDeletion('Klasse löschen?',`„${group.name}“ mit Kinderliste, Werkstücken und Wochen-Einträgen löschen? Andere Klassen bleiben erhalten.`))return false;
+  const latest=state.lists.find(entry=>entry.id===current.id);
+  if(!latest)return false;
+  latest.workClassesInitialized=true;
+  latest.workGroups=workGroupsFor(latest).filter(entry=>entry.id!==groupId);
+  state.items=state.items.filter(item=>item.listId!==latest.id || classbookMeta(item)?.level!==groupId);
+  const key=latest.id+'|'+groupId;
+  workClassOpen.delete(key);
+  for(const weekKey of classbookOpenWeeks.keys())if(weekKey.startsWith(key+'|'))classbookOpenWeeks.delete(weekKey);
+  persist();workGroupsModal(latest);alertToast('Klasse gelöscht');return true;
+}
+
 function workGroupsModal(list) {
-  openModal('Klassen & Kinder',`<div class="workgroup-list">${workGroupsFor(list).map(group=>`<button class="workgroup-choice" type="button" data-group="${esc(group.id)}"><strong>${esc(group.name)}</strong><span>${group.children.length} Kinder</span><span aria-hidden="true">✎</span></button>`).join('')}</div><button class="primary wide" type="button" id="addWorkGroup">+ Weitere Klasse / Werkgruppe</button><p class="info">Gruppen, Kindernamen und Werkstunden bleiben auf diesem Gerät. Dein persönliches JSON-Backup enthält diese Daten ebenfalls.</p>`);
+  openModal('Klassen & Kinder',`<div class="workgroup-list">${workGroupsFor(list).map(group=>`<div class="workgroup-manage-row"><button class="workgroup-choice" type="button" data-group="${esc(group.id)}"><strong>${esc(group.name)}</strong><span>${group.children.length} Kinder</span><span aria-hidden="true">✎</span></button><button type="button" class="danger workgroup-delete" data-delete-group="${esc(group.id)}" aria-label="${esc(group.name+' löschen')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button></div>`).join('')}</div><button class="primary wide" type="button" id="addWorkGroup">+ Weitere Klasse / Werkgruppe</button><p class="info">Gruppen, Kindernamen und Werkstunden bleiben auf diesem Gerät. Dein persönliches JSON-Backup enthält diese Daten ebenfalls.</p>`);
   $('#modalBody').querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>workGroupModal(list,button.dataset.group));
+  $('#modalBody').querySelectorAll('[data-delete-group]').forEach(button=>button.onclick=()=>deleteWorkClass(list,button.dataset.deleteGroup));
   $('#addWorkGroup').onclick=()=>workGroupModal(list);
 }
 function workGroupModal(list,id) {
   const group=workGroupsFor(list).find(group=>group.id===id);
   if(id && !group)return;
-  openModal(group?'Klasse / Werkgruppe bearbeiten':'Neue Klasse / Werkgruppe',`<form id="workGroupForm"><label class="field">Klassenname / Werkgruppe<input name="groupName" maxlength="30" required autofocus value="${esc(group?.name||'')}" placeholder="z. B. 2a oder 4b · Gruppe 1"></label><label class="field">Kinder · ein Name pro Zeile<textarea name="children" rows="8" maxlength="6500" placeholder="Kind 1&#10;Kind 2">${esc((group?.children||[]).join('\n'))}</textarea></label><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button></div></form>`);
+  openModal(group?'Klasse / Werkgruppe bearbeiten':'Neue Klasse / Werkgruppe',`<form id="workGroupForm"><label class="field">Klassenname / Werkgruppe<input name="groupName" maxlength="30" required autofocus value="${esc(group?.name||'')}" placeholder="z. B. 2a oder 4b · Gruppe 1"></label><label class="field">Kinder · ein Name pro Zeile<textarea name="children" rows="8" maxlength="6500" placeholder="Kind 1&#10;Kind 2">${esc((group?.children||[]).join('\n'))}</textarea></label><div class="modal-actions"><button class="primary wide" type="submit">Speichern</button>${group?'<button type="button" class="danger wide" id="deleteWorkClass">Klasse löschen</button>':''}</div></form>`);
+  if(group)$('#deleteWorkClass').onclick=()=>deleteWorkClass(list,group.id);
   $('#workGroupForm').onsubmit=event=>{
     event.preventDefault();
     const name=event.currentTarget.elements.groupName.value.trim().slice(0,30);
@@ -1009,7 +1029,7 @@ function settingsModal(){openModal('Einstellungen & Backup',`<label class="field
    catch { alertToast('Farbschema konnte nicht dauerhaft gespeichert werden'); }
  };
  $('#googleLogin').onclick=()=>{if(!window.firebase){alertToast('Verbindung wird geladen. Bitte kurz warten.');return;}googleLogin();};$('#googleLogout').onclick=async()=>{if(window.firebase)await firebase.auth().signOut();settingsModal();};$('#backupSave').onclick=backup;$('#backupLoad').onclick=()=>$('#backupFile').click();$('#openPair').onclick=pairModal;}
-async function restore(file){if(!file)return;try{let j=JSON.parse(await file.text());if(j.format!=='einkauf-v1'||!Array.isArray(j.data?.lists)||!Array.isArray(j.data?.items)||j.data.lists.length>100||j.data.items.length>10000)throw Error('Unbekanntes Dateiformat');const ids=new Set(j.data.lists.map(x=>x.id));let lists=j.data.lists.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>({id:x.id.slice(0,80),name:x.name.slice(0,70),store:String(x.store||'Alle Geschäfte').slice(0,60),sharedId:null,area:listArea(x),workGroups:isCraftbook(x)?cleanWorkGroups(x.workGroups):undefined,weekPlan:isDishes(x)&&Array.isArray(x.weekPlan)?WEEKDAYS.map((_,i)=>typeof x.weekPlan[i]==='string'?x.weekPlan[i].slice(0,140):''):undefined,color:LIST_COLORS.has(x.color)?x.color:undefined}));let items=j.data.items.filter(x=>ids.has(x.listId)&&typeof x.text==='string').map(x=>({id:String(x.id).slice(0,80),listId:String(x.listId).slice(0,80),text:x.text.slice(0,140),amount:String(x.amount||'').slice(0,100),done:!!x.done,ingredients:typeof x.ingredients==='string'?x.ingredients.slice(0,12000):undefined,department:departments.some(([label])=>label===x.department)?x.department:undefined,updatedAt:Number(x.updatedAt)||Date.now()}));if(!lists.length)throw Error('Keine Listen');if(!confirm('Aktuelle lokale Listen durch dieses Backup ersetzen?'))return;listeners.forEach(off=>off());listeners.clear();planDrafts.clear();state={...initial(),lists,items,activeId:lists[0].id,area:listArea(lists[0])};persist();closeModal();alertToast('Backup wiederhergestellt');}catch(e){alertToast('Backup ungültig: '+e.message);}}
+async function restore(file){if(!file)return;try{let j=JSON.parse(await file.text());if(j.format!=='einkauf-v1'||!Array.isArray(j.data?.lists)||!Array.isArray(j.data?.items)||j.data.lists.length>100||j.data.items.length>10000)throw Error('Unbekanntes Dateiformat');const ids=new Set(j.data.lists.map(x=>x.id));let lists=j.data.lists.filter(x=>typeof x.id==='string'&&typeof x.name==='string').map(x=>({id:x.id.slice(0,80),name:x.name.slice(0,70),store:String(x.store||'Alle Geschäfte').slice(0,60),sharedId:null,area:listArea(x),workGroups:isCraftbook(x)?cleanWorkGroups(x.workGroups):undefined,workClassesInitialized:isCraftbook(x)?x.workClassesInitialized===true:undefined,weekPlan:isDishes(x)&&Array.isArray(x.weekPlan)?WEEKDAYS.map((_,i)=>typeof x.weekPlan[i]==='string'?x.weekPlan[i].slice(0,140):''):undefined,color:LIST_COLORS.has(x.color)?x.color:undefined}));let items=j.data.items.filter(x=>ids.has(x.listId)&&typeof x.text==='string').map(x=>({id:String(x.id).slice(0,80),listId:String(x.listId).slice(0,80),text:x.text.slice(0,140),amount:String(x.amount||'').slice(0,100),done:!!x.done,ingredients:typeof x.ingredients==='string'?x.ingredients.slice(0,12000):undefined,department:departments.some(([label])=>label===x.department)?x.department:undefined,updatedAt:Number(x.updatedAt)||Date.now()}));if(!lists.length)throw Error('Keine Listen');if(!confirm('Aktuelle lokale Listen durch dieses Backup ersetzen?'))return;listeners.forEach(off=>off());listeners.clear();planDrafts.clear();state={...initial(),lists,items,activeId:lists[0].id,area:listArea(lists[0])};persist();closeModal();alertToast('Backup wiederhergestellt');}catch(e){alertToast('Backup ungültig: '+e.message);}}
 // Firebase cloud. Auth is per-device, users are authenticated anonymously.
 let authWatching=false;
 let authAttempt=0;

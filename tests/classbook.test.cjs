@@ -36,7 +36,7 @@ console.log('PASS: past weeks collapsed; manual expansion retained during week; 
 
 // Craft books create slots for configured groups and keep child rosters local.
 const work={id:'craft',name:'Werken',store:'Listen. · Werken',workGroups:[]};ctx.state={lists:[work],items:[],pending:[]};ctx.work=work;
-assert.equal(run('ensureClassbookWeeks()'),true);assert.equal(work.workGroups.length,6);assert.equal(ctx.state.items.length,6);work.workGroups=[];ctx.state.items=[];
+assert.equal(run('ensureClassbookWeeks()'),true);assert.equal(work.workGroups.length,6);assert.equal(ctx.state.items.length,6);work.workGroups=[];work.workClassesInitialized=false;ctx.state.items=[];
 run('workGroupModal(work)');controls['#workGroupForm'].onsubmit({preventDefault(){},currentTarget:{elements:{groupName:{value:'2a Gruppe 1'},children:{value:'Kind A\nKind B\nKind A\n\n'}}}});
 assert.equal(work.workGroups.length,6);assert.deepEqual(Array.from(work.workGroups[0].children),['Kind A','Kind B']);run('ensureClassbookWeeks()');assert.equal(ctx.state.items.length,6);assert(ctx.state.items[0].id.length<=80);assert(ctx.state.items[0].amount.length<=100);
 const lesson=ctx.state.items[0];run('classbookEntryModal(state.items[0].id)');assert(title.startsWith('2a Gruppe 1'));assert(modal.includes('Meine Werkstunde'));controls['#classbookEntryForm'].onsubmit({preventDefault(){},currentTarget:{elements:{lesson:{value:'Holz schleifen'}}}});assert.equal(lesson.text,'Holz schleifen');assert.equal(lesson.done,true);

@@ -600,3 +600,8 @@ body {
 .work-child { display:flex; align-items:center; gap:12px; min-height:48px; padding:10px 0; border-bottom:1px solid var(--line,#d9decc); }
 .work-child input { width:23px; height:23px; flex-shrink:0; accent-color:var(--forest); }
 .work-child:has(input:checked) > span { text-decoration:line-through; opacity:.65; }
+
+.workgroup-manage-row { display:flex; align-items:stretch; gap:8px; }
+.workgroup-manage-row .workgroup-choice { flex:1; min-width:0; }
+.workgroup-delete { display:grid; place-items:center; flex:0 0 48px; padding:12px; }
+.workgroup-delete svg { width:22px; height:22px; }
