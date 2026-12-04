@@ -352,7 +352,7 @@ function craftbookClassesHTML(list,entries,current){
     }).join('')}</div>`:'<p class="info">Lege ein Werkstück an. Darin hakst du jedes Kind ab, das damit fertig ist.</p>'}<h3 class="work-section-title">Wochenprotokoll</h3><div class="classbook-weeks">${weeks.map(week=>{
       const label=classbookWeekLabel(week),weekKey=key+'|'+week;
       const open=classbookOpenWeeks.has(weekKey)?classbookOpenWeeks.get(weekKey):week===current;
-      return `<details class="classbook-week" data-week="${esc(weekKey)}" ${open?'open':''}><summary class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${lessons.filter(entry=>entry.week===week).map(({item})=>`<button type="button" class="classbook-entry workbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(group.name+' · '+label.title+' bearbeiten')}"><span class="classbook-lesson">${esc(item.done?item.text:'Werkstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</div></details>`;
+      return `<details class="classbook-week" data-week="${esc(weekKey)}" ${open?'open':''}><summary class="classbook-week-heading"><h3>${esc(label.schoolLabel)}</h3><span class="calendar-week">${esc(label.calendarLabel)}</span><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${lessons.filter(entry=>entry.week===week).map(({item})=>`<button type="button" class="classbook-entry workbook-entry ${item.done?'has-lesson':''}" data-classbook-entry="${esc(item.id)}" aria-label="${esc(group.name+' · '+label.title+' bearbeiten')}"><span class="classbook-lesson">${esc(item.done?item.text:'Werkstunde eintragen …')}</span><span class="classbook-pencil" aria-hidden="true">✎</span></button>`).join('')}</div></details>`;
     }).join('')}</div></div></details>`;
   }).join('')}</div><button type="button" class="secondary wide work-manage" data-workbook-action="groups">Klassen verwalten</button>`;
 }
@@ -489,7 +489,7 @@ function groupbookHTML(list,current){
   const weeks=groupBookWeeks(list);
   return `<button type="button" class="groupbook-class" data-workbook-action="groupbook-settings">${groupbookClass(list)?'Klasse '+esc(groupbookClass(list)):'Klasse festlegen'} <span aria-hidden="true">✎</span></button><div class="groupbook-actions"><button class="primary" type="button" data-workbook-action="groupbook-pdf">PDF exportieren</button><button class="secondary" type="button" data-workbook-action="groupbook-add">Woche ergänzen</button></div><div class="classbook-weeks">${weeks.map(entry=>{
     const label=classbookWeekLabel(entry.week),key=list.id+'|'+entry.week,open=classbookOpenWeeks.has(key)?classbookOpenWeeks.get(key):entry.week===current;
-    return `<details class="classbook-week" data-week="${esc(key)}" ${open?'open':''}><summary class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary>${!entry.recorded?'<p class="info">Noch kein Eintrag gespeichert.</p>':entry.integrative?'<p class="groupbook-integrative-state">✓ Integrativ in der Klasse</p>'+(entry.notes?`<p class="groupbook-notes">${esc(entry.notes)}</p>`:''):`${entry.title?`<p class="groupbook-title">${esc(entry.title)}</p>`:''}${entry.children.length?`<ul class="groupbook-children">${entry.children.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p class="info">Keine Kinder eingetragen.</p>'}${entry.notes?`<p class="groupbook-notes">${esc(entry.notes)}</p>`:''}`}<button type="button" class="secondary wide" data-workbook-action="groupbook-edit" data-week="${entry.week}">Eintrag bearbeiten</button></details>`;
+    return `<details class="classbook-week" data-week="${esc(key)}" ${open?'open':''}><summary class="classbook-week-heading"><h3>${esc(label.schoolLabel)}</h3><span class="calendar-week">${esc(label.calendarLabel)}</span><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary>${!entry.recorded?'<p class="info">Noch kein Eintrag gespeichert.</p>':entry.integrative?'<p class="groupbook-integrative-state">✓ Integrativ in der Klasse</p>'+(entry.notes?`<p class="groupbook-notes">${esc(entry.notes)}</p>`:''):`${entry.title?`<p class="groupbook-title">${esc(entry.title)}</p>`:''}${entry.children.length?`<ul class="groupbook-children">${entry.children.map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`:'<p class="info">Keine Kinder eingetragen.</p>'}${entry.notes?`<p class="groupbook-notes">${esc(entry.notes)}</p>`:''}`}<button type="button" class="secondary wide" data-workbook-action="groupbook-edit" data-week="${entry.week}">Eintrag bearbeiten</button></details>`;
   }).join('')}</div>`;
 }
 function groupbookClass(list){
@@ -523,7 +523,7 @@ function groupbookSchoolYear(week){
 }
 function groupbookReport(list,year){
   return groupBookWeeks(list).filter(entry=>(year==='all'||groupbookSchoolYear(entry.week)===Number(year)) && entry.recorded)
-    .sort((a,b)=>a.week.localeCompare(b.week)).map(entry=>{const label=classbookWeekLabel(entry.week);return {weekKey:entry.week,weekLabel:label.title,weekRange:label.range,dateLabel:'Wochenübersicht',modeLabel:entry.integrative?'Integrativ in der Klasse':'Förderung in der Gruppe',heading:label.title+' · '+label.range,lines:entry.integrative?['Integrativ in der Klasse',...(entry.notes?['Notiz: '+entry.notes]:[])]:[...(entry.title?[entry.title]:[]),...(entry.children.length?['Kinder:',...entry.children.map(name=>'• '+name)]:['Keine Kinder eingetragen']),...(entry.notes?['Notiz: '+entry.notes]:[])]};});
+    .sort((a,b)=>a.week.localeCompare(b.week)).map(entry=>{const label=classbookWeekLabel(entry.week);return {weekKey:entry.week,weekLabel:label.title,weekSchoolLabel:label.schoolLabel,weekCalendarLabel:label.calendarLabel,weekRange:label.range,dateLabel:'Wochenübersicht',modeLabel:entry.integrative?'Integrativ in der Klasse':'Förderung in der Gruppe',heading:label.title+' · '+label.range,lines:entry.integrative?['Integrativ in der Klasse',...(entry.notes?['Notiz: '+entry.notes]:[])]:[...(entry.title?[entry.title]:[]),...(entry.children.length?['Kinder:',...entry.children.map(name=>'• '+name)]:['Keine Kinder eingetragen']),...(entry.notes?['Notiz: '+entry.notes]:[])]};});
 }
 function groupbookExportModal(list){
   const current=groupbookSchoolYear(classbookWeek()),years=[...new Set([current,...groupBookWeeks(list).map(entry=>groupbookSchoolYear(entry.week))])].sort((a,b)=>b-a);
@@ -663,7 +663,7 @@ function classbookWeekLabel(week) {
   const number = Math.ceil(((thursday-first)/86400000+1)/7);
   const friday = new Date(monday); friday.setUTCDate(friday.getUTCDate()+4);
   const fmt = date => date.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',timeZone:'UTC'});
-  return {title:`KW ${number} · ${year} · Schulwoche ${viennaSchoolWeek(week)}`,range:`${fmt(monday)} – ${fmt(friday)}`};
+  return {schoolLabel:`SW ${viennaSchoolWeek(week)}`,calendarLabel:`KW ${number} · ${year}`,title:`SW ${viennaSchoolWeek(week)} · KW ${number} · ${year}`,range:`${fmt(monday)} – ${fmt(friday)}`};
 }
 function classbookEntries(list) {
   const slots = new Map();
@@ -714,7 +714,7 @@ function classbookHTML(list) {
     const label=classbookWeekLabel(week);
     const key=list.id+'|'+week;
     const expanded=classbookOpenWeeks.has(key)?classbookOpenWeeks.get(key):week===current;
-    return `<details class="classbook-week" data-week="${esc(key)}" ${expanded?'open':'' }><summary class="classbook-week-heading"><h3>${esc(label.title)}</h3><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${entries.filter(entry=>entry.week===week).map(entry=>classbookRowHTML(list,entry,label)).join('')}</div></details>`;
+    return `<details class="classbook-week" data-week="${esc(key)}" ${expanded?'open':'' }><summary class="classbook-week-heading"><h3>${esc(label.schoolLabel)}</h3><span class="calendar-week">${esc(label.calendarLabel)}</span><span>${esc(label.range)}</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="classbook-week-entries">${entries.filter(entry=>entry.week===week).map(entry=>classbookRowHTML(list,entry,label)).join('')}</div></details>`;
   }).join('')}</div>`;
 }
 function classbookEntryModal(id) {

@@ -65,7 +65,7 @@ async function create(title,subtitle,sections){
   function week(section,continued=false){
     if(!section.weekKey||activeWeek===section.weekKey)return;
     context.fillStyle='#eef2eb';context.fillRect(MARGIN,y,WIDTH-2*MARGIN,49);
-    font(21,true);context.fillText(section.weekLabel+(continued?' · Fortsetzung':''),MARGIN+17,y+12);
+    if(section.weekSchoolLabel){font(22);if(marker)context.font='22px "Permanent Marker", Arial, sans-serif';context.fillText(section.weekSchoolLabel,MARGIN+17,y+11);const nextX=MARGIN+17+context.measureText(section.weekSchoolLabel).width+22;font(19,false,MUTED);context.fillText((section.weekCalendarLabel||'')+(continued?' · Fortsetzung':''),nextX,y+14);}else{font(21,true);context.fillText(section.weekLabel+(continued?' · Fortsetzung':''),MARGIN+17,y+12);}
     font(19,false,MUTED);const range=section.weekRange||'';context.fillText(range,WIDTH-MARGIN-17-context.measureText(range).width,y+14);
     y+=70;activeWeek=section.weekKey;
   }

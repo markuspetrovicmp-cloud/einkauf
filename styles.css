@@ -645,3 +645,5 @@ body {
 .groupbook-integrative { display:flex; align-items:center; gap:12px; padding:15px; border:1px solid var(--line,#d9decc); border-radius:14px; margin:12px 0; font-weight:650; }
 .groupbook-integrative input { flex-shrink:0; width:24px; height:24px; accent-color:var(--forest); }
 .groupbook-integrative-state { color:var(--forest); font-weight:650; padding:8px 0; }
+
+.classbook-week-heading{flex-wrap:wrap}.classbook-week-heading .calendar-week{font-family:system-ui,sans-serif;font-size:14px;font-weight:400}.classbook-week-heading h3{font-family:"Permanent Marker",system-ui,sans-serif;font-weight:400}
