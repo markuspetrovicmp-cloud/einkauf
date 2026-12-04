@@ -1,6 +1,6 @@
 // Einkauf PWA: lokale Grunddateien vorhalten. Externe Firebase-/OCR-Skripte
 // werden bewusst NICHT zwischengespeichert.
-const CACHE = 'einkauf-bento-v50';
+const CACHE = 'einkauf-bento-v51';
 const ASSETS = [
   './', './index.html', './styles.css', './permanent-marker.ttf', './school-pdf.js', './app.js', './qr.js',
   './firebase-config.js', './manifest.webmanifest',

@@ -646,6 +646,15 @@ function classbookMeta(item) {
     return {week,level};
   } catch { return null; }
 }
+function viennaSchoolWeek(value){
+  const monday=new Date(value+'T12:00:00Z');
+  if(!Number.isFinite(monday.getTime()))throw Error('Ungültiges Datum');
+  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  const startOfYear=year=>{const start=new Date(Date.UTC(year,8,1,12));start.setUTCDate(1+(8-start.getUTCDay())%7);return start;};
+  let year=monday.getUTCFullYear(),start=startOfYear(year);
+  if(monday<start)start=startOfYear(--year);
+  return Math.floor((monday-start)/604800000)+1;
+}
 function classbookWeekLabel(week) {
   const monday = new Date(week+'T12:00:00Z');
   const thursday = new Date(monday); thursday.setUTCDate(thursday.getUTCDate()+3);
@@ -654,7 +663,7 @@ function classbookWeekLabel(week) {
   const number = Math.ceil(((thursday-first)/86400000+1)/7);
   const friday = new Date(monday); friday.setUTCDate(friday.getUTCDate()+4);
   const fmt = date => date.toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',timeZone:'UTC'});
-  return {title:`KW ${number} · ${year}`,range:`${fmt(monday)} – ${fmt(friday)}`};
+  return {title:`KW ${number} · ${year} · Schulwoche ${viennaSchoolWeek(week)}`,range:`${fmt(monday)} – ${fmt(friday)}`};
 }
 function classbookEntries(list) {
   const slots = new Map();
