@@ -523,7 +523,7 @@ function groupbookSchoolYear(week){
 }
 function groupbookReport(list,year){
   return groupBookWeeks(list).filter(entry=>(year==='all'||groupbookSchoolYear(entry.week)===Number(year)) && entry.recorded)
-    .sort((a,b)=>a.week.localeCompare(b.week)).map(entry=>{const label=classbookWeekLabel(entry.week);return {heading:label.title+' · '+label.range,lines:entry.integrative?['Integrativ in der Klasse',...(entry.notes?['Notiz: '+entry.notes]:[])]:[...(entry.title?[entry.title]:[]),...(entry.children.length?['Kinder:',...entry.children.map(name=>'• '+name)]:['Keine Kinder eingetragen']),...(entry.notes?['Notiz: '+entry.notes]:[])]};});
+    .sort((a,b)=>a.week.localeCompare(b.week)).map(entry=>{const label=classbookWeekLabel(entry.week);return {weekKey:entry.week,weekLabel:label.title,weekRange:label.range,dateLabel:'Wochenübersicht',modeLabel:entry.integrative?'Integrativ in der Klasse':'Förderung in der Gruppe',heading:label.title+' · '+label.range,lines:entry.integrative?['Integrativ in der Klasse',...(entry.notes?['Notiz: '+entry.notes]:[])]:[...(entry.title?[entry.title]:[]),...(entry.children.length?['Kinder:',...entry.children.map(name=>'• '+name)]:['Keine Kinder eingetragen']),...(entry.notes?['Notiz: '+entry.notes]:[])]};});
 }
 function groupbookExportModal(list){
   const current=groupbookSchoolYear(classbookWeek()),years=[...new Set([current,...groupBookWeeks(list).map(entry=>groupbookSchoolYear(entry.week))])].sort((a,b)=>b-a);

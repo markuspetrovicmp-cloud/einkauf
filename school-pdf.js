@@ -36,34 +36,72 @@ function wrap(context,text,width){
   return lines;
 }
 async function create(title,subtitle,sections){
-  const pages=[];let canvas,context,y,pageNumber=0;
-  const font=(size,bold=false)=>{context.font=`${bold?'bold ':''}${size}px Arial, sans-serif`;context.fillStyle='#182a22';};
+  // Fonts and all drawing are local. Only the title uses the app's Marker font.
+  let marker=false;
+  try{if(document.fonts){await document.fonts.load('38px "Permanent Marker"');marker=document.fonts.check('38px "Permanent Marker"');}}catch{}
+  const pages=[],BOTTOM=HEIGHT-116,BODY_X=MARGIN+22,BODY_WIDTH=WIDTH-2*MARGIN-44;
+  const INK='#253d34',MUTED='#596b61',LINE='#d8dfd8';
+  let canvas,context,y,pageNumber=0,activeWeek=null,currentSection=null;
+  function font(size,bold=false,color=INK){context.font=`${bold?'600 ':''}${size}px Arial, sans-serif`;context.fillStyle=color;context.textBaseline='top';}
+  function rule(top){context.strokeStyle=LINE;context.lineWidth=1;context.beginPath();context.moveTo(MARGIN,top);context.lineTo(WIDTH-MARGIN,top);context.stroke();}
   function startPage(){
     pageNumber++;canvas=document.createElement('canvas');canvas.width=WIDTH;canvas.height=HEIGHT;
     context=canvas.getContext('2d');if(!context)throw Error('PDF-Ausgabe nicht verfügbar');
-    context.fillStyle='#fff';context.fillRect(0,0,WIDTH,HEIGHT);y=MARGIN;
-    font(32,true);for(const line of wrap(context,title,WIDTH-2*MARGIN)){context.fillText(line,MARGIN,y);y+=42;}
-    font(19);for(const line of wrap(context,subtitle,WIDTH-2*MARGIN)){context.fillText(line,MARGIN,y);y+=28;}
-    y+=12;context.strokeStyle='#9ca99e';context.beginPath();context.moveTo(MARGIN,y);context.lineTo(WIDTH-MARGIN,y);context.stroke();y+=40;
+    context.fillStyle='#fff';context.fillRect(0,0,WIDTH,HEIGHT);
+    context.fillStyle='#577b67';context.fillRect(MARGIN,66,54,5);
+    font(17,false,MUTED);context.fillText('FÖRDERDOKUMENTATION',MARGIN,88);
+    y=124;
+    font(38,true);if(marker)context.font='38px "Permanent Marker", Arial, sans-serif';
+    for(const row of wrap(context,title,WIDTH-2*MARGIN)){context.fillText(row,MARGIN,y);y+=49;}
+    font(20,false,MUTED);for(const row of wrap(context,subtitle,WIDTH-2*MARGIN)){if(row){context.fillText(row,MARGIN,y);y+=29;}}
+    y+=18;rule(y);y+=28;activeWeek=null;
   }
   function finishPage(){
-    font(16);context.fillStyle='#627267';context.fillText(`Seite ${pageNumber}`,MARGIN,HEIGHT-45);
-    const encoded=atob(canvas.toDataURL('image/jpeg',.92).split(',')[1]);
-    pages.push(Uint8Array.from(encoded,char=>char.charCodeAt(0)));canvas.width=1;canvas.height=1;
+    rule(HEIGHT-90);font(17,false,MUTED);context.fillText('Gruppenbuch.  ·  '+title.replace(/^Gruppenbuch\s*[·.]?\s*/,''),MARGIN,HEIGHT-69);
+    const label='Seite '+pageNumber;context.fillText(label,WIDTH-MARGIN-context.measureText(label).width,HEIGHT-69);
+    const encoded=atob(canvas.toDataURL('image/jpeg',.94).split(',')[1]);pages.push(Uint8Array.from(encoded,char=>char.charCodeAt(0)));canvas.width=1;canvas.height=1;
   }
-  async function line(text,size=21,bold=false){
-    font(size,bold);const wrapped=wrap(context,text,WIDTH-2*MARGIN);
-    for(const part of wrapped){
-      if(y+size+10>HEIGHT-MARGIN){finishPage();await new Promise(resolve=>setTimeout(resolve,0));startPage();font(size,bold);}
-      context.fillText(part,MARGIN,y);y+=size+10;
+  async function nextPage(){finishPage();await new Promise(resolve=>setTimeout(resolve,0));startPage();}
+  function week(section,continued=false){
+    if(!section.weekKey||activeWeek===section.weekKey)return;
+    context.fillStyle='#eef2eb';context.fillRect(MARGIN,y,WIDTH-2*MARGIN,49);
+    font(21,true);context.fillText(section.weekLabel+(continued?' · Fortsetzung':''),MARGIN+17,y+12);
+    font(19,false,MUTED);const range=section.weekRange||'';context.fillText(range,WIDTH-MARGIN-17-context.measureText(range).width,y+14);
+    y+=70;activeWeek=section.weekKey;
+  }
+  function entryTitle(section,continued=false){
+    font(25,true);for(const row of wrap(context,(section.dateLabel||section.heading)+(continued?' · Fortsetzung':''),BODY_WIDTH)){context.fillText(row,BODY_X,y);y+=34;}
+    if(section.modeLabel){font(19,false,MUTED);context.fillText(section.modeLabel,BODY_X,y+2);y+=33;}
+    y+=12;
+  }
+  function blocks(section){
+    const lines=section.lines||[],out=[];
+    for(let i=0;i<lines.length;i++){
+      const text=String(lines[i]);
+      if(section.modeLabel&&(text==='Integrativ in der Klasse'||text==='Keine Kinder eingetragen'))continue;
+      if(text==='Kinder:'){out.push({label:'KINDER',text:''});continue;}
+      if(text.startsWith('Notiz: '))out.push({label:'DOKUMENTATION',text:text.slice(7)});
+      else out.push({label:'',text});
     }
+    if(!out.some(b=>b.label==='DOKUMENTATION')&&section.modeLabel)out.push({label:'DOKUMENTATION',text:'Keine zusätzliche Notiz.'});
+    return out.map(b=>{font(23);return {...b,rows:b.text?wrap(context,b.text,BODY_WIDTH):[]};});
   }
   startPage();
   for(const section of sections){
-    if(y+100>HEIGHT-MARGIN){finishPage();await new Promise(resolve=>setTimeout(resolve,0));startPage();}
-    await line(section.heading,24,true);
-    for(const text of section.lines)await line(text);
-    y+=22;
+    currentSection=section;
+    const content=blocks(section);font(25,true);const headingHeight=wrap(context,section.dateLabel||section.heading,BODY_WIDTH).length*34+(section.modeLabel?33:0)+12;
+    const bodyHeight=content.reduce((n,b)=>n+(b.label?30:0)+b.rows.length*34+14,0);
+    const weekHeight=section.weekKey!==activeWeek&&section.weekKey?70:0;
+    // Keep ordinary records together; split only entries taller than a page.
+    if(y+weekHeight+headingHeight+Math.min(bodyHeight,180)+24>BOTTOM||y+weekHeight+headingHeight+bodyHeight+24>BOTTOM&&headingHeight+bodyHeight+70<1050)await nextPage();
+    week(section);entryTitle(section);
+    async function room(height){if(y+height<=BOTTOM)return;await nextPage();week(currentSection,true);entryTitle(currentSection,true);}
+    for(const block of content){
+      if(block.label){await room(64);font(17,true,MUTED);context.fillText(block.label,BODY_X,y);y+=30;}
+      for(const row of block.rows){await room(34);font(23);context.fillText(row,BODY_X,y);y+=34;}
+      y+=14;
+    }
+    y+=4;rule(y);y+=27;
   }
   finishPage();return fromJpegs(pages);
 }
