@@ -323,12 +323,33 @@ function render(){if(draggedItem || tileDrag || workClassDrag)return;if(workClas
 
 
 function workChildKey(name){return String(name).trim().toLocaleLowerCase('de-AT');}
+function cleanWorkGrades(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))return {};
+  return Object.fromEntries(Object.entries(value).filter(([name,grade])=>name.length<=80&&['+','~','-'].includes(grade)).slice(0,200).map(([name,grade])=>[workChildKey(name),grade]).filter(([name])=>name));
+}
+function workGradeOptions(value){
+  return [['','offen'],['+','+'],['~','~'],['-','−']].map(([grade,label])=>`<option value="${grade}" ${grade===value?'selected':''}>${label}</option>`).join('');
+}
+function workGradeCounts(group,child){
+  const key=workChildKey(child),counts={'+':0,'~':0,'-':0,open:0};
+  for(const project of group.projects){const grade=Object.hasOwn(project.grades||{},key)?project.grades[key]:'';if(['+','~','-'].includes(grade))counts[grade]++;else counts.open++;}
+  return counts;
+}
+function workGradeSummary(group,child){
+  const c=workGradeCounts(group,child);return `${c['+']}× + · ${c['~']}× ~ · ${c['-']}× − · ${c.open} offen`;
+}
+function setWorkProjectGrade(context,key,value){
+  if(!context?.project||!context.group.children.some(name=>workChildKey(name)===key)||!['','+','~','-'].includes(value))return false;
+  const entries=Object.entries(cleanWorkGrades(context.project.grades)).filter(([name])=>name!==key);
+  if(value)entries.push([key,value]);
+  context.project.grades=Object.fromEntries(entries);return true;
+}
 function cleanWorkProjects(projects){
   const seen=new Set();
   return (Array.isArray(projects)?projects:[]).filter(project=>project && typeof project.id==='string' &&
     project.id.length<=80 && typeof project.name==='string' && project.name.trim() &&
     !seen.has(project.id) && seen.add(project.id)).slice(0,200).map(project=>({
-      id:project.id,name:project.name.trim().slice(0,70),
+      id:project.id,name:project.name.trim().slice(0,70),grades:cleanWorkGrades(project.grades),
       completed:[...new Set((Array.isArray(project.completed)?project.completed:[])
         .filter(name=>typeof name==='string').map(name=>workChildKey(name.slice(0,80))).filter(Boolean))].slice(0,200),
       createdAt:Number(project.createdAt)||0
@@ -346,7 +367,7 @@ function craftbookClassesHTML(list,entries,current){
     const key=list.id+'|'+group.id,expanded=!editing && (workClassOpen.get(key)||false);
     const lessons=entries.filter(entry=>entry.level===group.id);
     const weeks=[...new Set(lessons.map(entry=>entry.week))];
-    return `<details class="work-class" data-group-id="${esc(group.id)}" data-class-key="${esc(key)}" data-color="${workClassColor(group,index)}" name="workclasses-${esc(list.id)}" ${expanded?'open':''}><summary><span class="work-class-name">${esc(group.name)}</span>${editing?`<button type="button" class="danger work-class-trash" data-workbook-action="delete-class" data-group="${esc(group.id)}" aria-label="${esc(group.name+' löschen')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button>`:`<button type="button" class="work-class-edit" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(group.name+' · Klassenname und Kinder bearbeiten')}">✎</button>`}<span class="work-class-count">${group.children.length} Kinder · ${group.projects.length} Werkstücke</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="work-class-body"><div class="work-class-actions"><button class="secondary" type="button" data-workbook-action="group" data-group="${esc(group.id)}">Kinder bearbeiten</button><button class="secondary" type="button" data-workbook-action="participation" data-group="${esc(group.id)}">Gruppen & Mitarbeit</button><button class="primary" type="button" data-workbook-action="new-project" data-group="${esc(group.id)}">+ Werkstück</button></div><h3 class="work-section-title">Werkstücke</h3>${group.projects.length?`<div class="work-projects">${group.projects.map(project=>{
+    return `<details class="work-class" data-group-id="${esc(group.id)}" data-class-key="${esc(key)}" data-color="${workClassColor(group,index)}" name="workclasses-${esc(list.id)}" ${expanded?'open':''}><summary><span class="work-class-name">${esc(group.name)}</span>${editing?`<button type="button" class="danger work-class-trash" data-workbook-action="delete-class" data-group="${esc(group.id)}" aria-label="${esc(group.name+' löschen')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button>`:`<button type="button" class="work-class-edit" data-workbook-action="group" data-group="${esc(group.id)}" aria-label="${esc(group.name+' · Klassenname und Kinder bearbeiten')}">✎</button>`}<span class="work-class-count">${group.children.length} Kinder · ${group.projects.length} Werkstücke</span><span class="card-chevron" aria-hidden="true"></span></summary><div class="work-class-body"><div class="work-class-actions"><button class="secondary" type="button" data-workbook-action="group" data-group="${esc(group.id)}">Kinder bearbeiten</button><button class="secondary" type="button" data-workbook-action="participation" data-group="${esc(group.id)}">Gruppen & Mitarbeit</button><button class="primary" type="button" data-workbook-action="new-project" data-group="${esc(group.id)}">+ Werkstück</button></div><div class="work-grades-heading"><h3 class="work-section-title">Werkstücke</h3><button class="secondary" type="button" data-workbook-action="grades" data-group="${esc(group.id)}">Bewertungen</button></div>${group.projects.length?`<div class="work-projects">${group.projects.map(project=>{
       const progress=workProjectProgress(group,project);
       return `<button type="button" class="work-project" data-workbook-action="project" data-group="${esc(group.id)}" data-project="${esc(project.id)}"><strong>${esc(project.name)}</strong><span>${progress.done} / ${progress.total} fertig</span><span aria-hidden="true">↗</span></button>`;
     }).join('')}</div>`:'<p class="info">Lege ein Werkstück an. Darin hakst du jedes Kind ab, das damit fertig ist.</p>'}<h3 class="work-section-title">Wochenprotokoll</h3><div class="classbook-weeks">${weeks.map(week=>{
@@ -390,9 +411,14 @@ function workProjectModal(list,groupId,projectId){
   const context=workProjectContext(list,groupId,projectId);
   if(!context)return;
   const {group,project}=context,progress=workProjectProgress(group,project);
-  openModal(project.name,`<p class="work-project-class">${esc(group.name)}</p><p id="workProjectProgress" class="work-progress" aria-live="polite">${progress.done} / ${progress.total} fertig</p><div id="workProjectChildren" class="work-project-children">${group.children.length?group.children.map(name=>`<label class="work-child"><input type="checkbox" data-child="${esc(workChildKey(name))}" ${project.completed.includes(workChildKey(name))?'checked':''}><span>${esc(name)}</span>${Object.hasOwn(group.childGroups,workChildKey(name))?`<small class="work-child-group">${esc(group.childGroups[workChildKey(name)])}</small>`:''}</label>`).join(''):'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>'}</div><div class="modal-actions"><button class="secondary" id="workProjectRename" type="button">Titel ändern</button><button class="danger" id="workProjectDelete" type="button">Werkstück löschen</button><button class="primary" id="workProjectDone" type="button">Fertig</button></div>`);
+  openModal(project.name,`<p class="work-project-class">${esc(group.name)}</p><p id="workProjectProgress" class="work-progress" aria-live="polite">${progress.done} / ${progress.total} fertig</p><p class="info">Fertig abhaken und daneben mit +, ~ oder − bewerten. „offen“ bedeutet noch nicht bewertet.</p><div id="workProjectChildren" class="work-project-children">${group.children.length?group.children.map(name=>{const key=workChildKey(name),grade=Object.hasOwn(project.grades,key)?project.grades[key]:'';return `<div class="work-child-row"><label class="work-child"><input type="checkbox" data-child="${esc(key)}" ${project.completed.includes(key)?'checked':''} aria-label="${esc(name+' · Werkstück fertig')}"><span>${esc(name)}</span>${Object.hasOwn(group.childGroups,key)?`<small class="work-child-group">${esc(group.childGroups[key])}</small>`:''}</label><select class="work-grade-select" data-grade-child="${esc(key)}" aria-label="${esc('Bewertung für '+name+' · '+project.name)}">${workGradeOptions(grade)}</select></div>`;}).join(''):'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>'}</div><div class="modal-actions"><button class="secondary" id="workProjectRename" type="button">Titel ändern</button><button class="danger" id="workProjectDelete" type="button">Werkstück löschen</button><button class="primary" id="workProjectDone" type="button">Fertig</button></div>`);
   $('#workProjectChildren').onchange=event=>{
     const input=event.target;
+    if(input.matches('select[data-grade-child]')){
+      const current=workProjectContext(list,groupId,projectId);if(!current)return closeModal();
+      if(setWorkProjectGrade(current,input.dataset.gradeChild,input.value))saveWorkProjectContext(current);
+      return;
+    }
     if(!input.matches('input[data-child]'))return;
     const current=workProjectContext(list,groupId,projectId);
     if(!current)return closeModal();
@@ -415,7 +441,7 @@ function workProjectModal(list,groupId,projectId){
     };
   };
   $('#workProjectDelete').onclick=async()=>{
-    if(!await confirmDeletion('Werkstück löschen?','Der Fertig-Stand für dieses Werkstück wird gelöscht. Andere Werkstücke bleiben erhalten.'))return;
+    if(!await confirmDeletion('Werkstück löschen?','Fertig-Stand und Bewertungen für dieses Werkstück werden gelöscht. Andere Werkstücke bleiben erhalten.'))return;
     const current=workProjectContext(list,groupId,projectId);
     if(!current)return closeModal();
     current.group.projects=current.group.projects.filter(entry=>entry.id!==projectId);
@@ -423,6 +449,22 @@ function workProjectModal(list,groupId,projectId){
   };
 }
 
+
+function workGradesModal(list,groupId){
+  const context=workProjectContext(list,groupId);if(!context)return;
+  const {group}=context;
+  openModal('Bewertungen',`<p class="work-project-class">${esc(group.name)}</p><p class="info">Pro Kind und Werkstück: +, ~ oder −. „offen“ zählt nicht als Minus. Du kannst direkt in der Übersicht ändern.</p>${!group.children.length?'<p class="info">Trage zuerst die Kinder deiner Klasse ein.</p>':!group.projects.length?'<p class="info">Lege zuerst ein Werkstück an.</p>':`<div class="work-grades-scroll" role="region" aria-label="Bewertungsübersicht für ${esc(group.name)}" tabindex="0"><table class="work-grades-table"><thead><tr><th scope="col">Kind</th>${group.projects.map(project=>`<th scope="col">${esc(project.name)}</th>`).join('')}<th scope="col">Übersicht</th></tr></thead><tbody>${group.children.map(name=>{const key=workChildKey(name);return `<tr><th scope="row">${esc(name)}</th>${group.projects.map(project=>`<td><select class="work-grade-select" data-grade-child="${esc(key)}" data-grade-project="${esc(project.id)}" aria-label="${esc(name+' · '+project.name)}">${workGradeOptions(Object.hasOwn(project.grades,key)?project.grades[key]:'')}</select></td>`).join('')}<td class="work-grade-totals">${esc(workGradeSummary(group,name))}</td></tr>`;}).join('')}</tbody></table></div>`}<div class="modal-actions"><button class="primary wide" id="workGradesDone" type="button">Fertig</button></div>`);
+  $('#workGradesDone').onclick=closeModal;
+  const table=$('.work-grades-table');if(!table)return;
+  table.onchange=event=>{
+    const input=event.target;if(!input.matches('select[data-grade-project]'))return;
+    const current=workProjectContext(list,groupId,input.dataset.gradeProject);if(!current)return closeModal();
+    if(!setWorkProjectGrade(current,input.dataset.gradeChild,input.value))return;
+    saveWorkProjectContext(current);
+    const child=current.group.children.find(name=>workChildKey(name)===input.dataset.gradeChild);
+    input.closest('tr').querySelector('.work-grade-totals').textContent=workGradeSummary(current.group,child);
+  };
+}
 
 function cleanWorkChildGroups(assignments,children){
   const source=assignments && typeof assignments==='object' && !Array.isArray(assignments)?assignments:{};
@@ -1770,7 +1812,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && tileEditing && $('#overlay').hidden) exitTileEditMode();
 });
 $('#closeModal').onclick=closeModal;$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay'))closeModal();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#overlay').hidden)closeModal();});
-$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){e.preventDefault();const w=workAction.dataset;if(w.workbookAction==='participation')return participationModal(active(),w.group);if(w.workbookAction==='groupbook-settings')return groupbookMenu(active());if(w.workbookAction==='groupbook-edit')return groupbookWeekModal(active(),w.week);if(w.workbookAction==='groupbook-add')return groupbookAddWeekModal(active());if(w.workbookAction==='groupbook-pdf')return groupbookExportModal(active());if(w.workbookAction==='classes-done')return finishWorkClassEdit();if(w.workbookAction==='new-project')return workProjectCreateModal(active(),w.group);if(w.workbookAction==='project')return workProjectModal(active(),w.group,w.project);if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
+$('#listCards').addEventListener('click',e=>{const card=e.target.closest('.list-card');if(!card)return;state.activeId=card.dataset.list;const workAction=e.target.closest('[data-workbook-action]');if(workAction){e.preventDefault();const w=workAction.dataset;if(w.workbookAction==='grades')return workGradesModal(active(),w.group);if(w.workbookAction==='participation')return participationModal(active(),w.group);if(w.workbookAction==='groupbook-settings')return groupbookMenu(active());if(w.workbookAction==='groupbook-edit')return groupbookWeekModal(active(),w.week);if(w.workbookAction==='groupbook-add')return groupbookAddWeekModal(active());if(w.workbookAction==='groupbook-pdf')return groupbookExportModal(active());if(w.workbookAction==='classes-done')return finishWorkClassEdit();if(w.workbookAction==='new-project')return workProjectCreateModal(active(),w.group);if(w.workbookAction==='project')return workProjectModal(active(),w.group,w.project);if(workAction.dataset.workbookAction==='groups')return workGroupsModal(active());if(workAction.dataset.workbookAction==='group')return workGroupModal(active(),workAction.dataset.group);}
 const cb=e.target.closest('[data-classbook-entry]');if(cb)return classbookEntryModal(cb.dataset.classbookEntry);const item=e.target.closest('[data-act]');if(item){if(item.dataset.act==='toggle')toggleItem(item.dataset.id);if(item.dataset.act==='edit')itemModal(item.dataset.id);return;}const action=e.target.closest('[data-card-action]')?.dataset.cardAction;if(['new-week','reroll-day','save-week','copy-week','share-week','ingredients-week'].includes(action))return weekAction(active(),action,e.target.closest('[data-card-action]'));if(action==='clear-done')return clearDone(active());if(action==='menu')listModal();if(action==='scan')scanModal();if(action==='dictate')dictationModal(card.dataset.list);if(action==='share')pairModal();if(action==='recipe')recipeImportModal();if(action==='copy-gurkerl')copyCurrent();if(action==='export')exportModal();});
 $('#listCards').addEventListener('submit',e=>{if(!e.target.matches('.card-add'))return;e.preventDefault();const id=e.target.closest('.list-card').dataset.list;state.activeId=id;const input=e.target.elements.article;const v=input.value;if(!v.trim())return;input.value='';addItem(v);const fresh=[...$('#listCards').querySelectorAll('.list-card')].find(c=>c.dataset.list===id);fresh.querySelector('input').focus();});
 document.querySelectorAll('[data-list-area]').forEach(button=>{button.onclick=()=>switchArea(button.dataset.listArea);button.onkeydown=event=>{if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();const area=currentArea()==='school'?'private':'school';switchArea(area);document.querySelector(`[data-list-area="${area}"]`).focus();}};});
